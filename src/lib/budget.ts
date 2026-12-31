@@ -1,0 +1,91 @@
+import { EXPENSE_CATEGORIES } from "./categories";
+import { type Period, toIndex } from "./period";
+import { calculateNet, type NetSalary } from "./tax";
+
+export type Item = {
+  id: string;
+  kind: "INCOME" | "EXPENSE";
+  seriesId: string;
+  year: number;
+  month: number;
+  name: string;
+  amount: number;
+  category: string;
+  dueDay: number | null;
+  paid: boolean;
+  loanId: string | null;
+  interest: number | null;
+  balance: number | null;
+};
+export type SalaryRow = Period & {
+  gross: number;
+  municipalityCode: string;
+  parish: string | null;
+  churchMember: boolean;
+  senior: boolean;
+};
+/** Alla belopp i öre, utom salary som är i hela kronor. */
+export type MonthSummary = Period & {
+  salary: NetSalary | null;
+  salaryRow: SalaryRow | null;
+  incomes: Item[];
+  expenses: Item[];
+  net: number;
+  extra: number;
+  income: number;
+  spent: number;
+  paid: number;
+  left: number;
+  byCategory: Record<string, number>;
+};
+
+const sum = (items: Item[]) => items.reduce((n, i) => n + i.amount, 0);
+
+/** Den lön som gäller en viss månad är den senaste som börjat gälla. */
+export function salaryFor(rows: SalaryRow[], p: Period): SalaryRow | null {
+  let current: SalaryRow | null = null;
+  for (const r of rows) if (toIndex(r) <= toIndex(p) && (!current || toIndex(r) > toIndex(current))) current = r;
+  return current;
+}
+
+export function summarize(p: Period, salaries: SalaryRow[], items: Item[]): MonthSummary {
+  const mine = items.filter((i) => i.year === p.year && i.month === p.month);
+  const incomes = mine.filter((i) => i.kind === "INCOME");
+  const expenses = mine.filter((i) => i.kind === "EXPENSE");
+  const salaryRow = salaryFor(salaries, p);
+  const salary = salaryRow && salaryRow.gross > 0 ? calculateNet({ ...salaryRow, year: p.year }) : null;
+  const net = (salary?.net ?? 0) * 100;
+  const extra = sum(incomes);
+  const spent = sum(expenses);
+  const byCategory = Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.id, 0])) as Record<string, number>;
+  for (const e of expenses) byCategory[e.category in byCategory ? e.category : "ovrigt"] += e.amount;
+  return {
+    ...p, salary, salaryRow, incomes, expenses, net, extra, spent, byCategory,
+    income: net + extra,
+    paid: sum(expenses.filter((e) => e.paid)),
+    left: net + extra - spent,
+  };
+}
+
+export function summarizeYear(year: number, salaries: SalaryRow[], items: Item[]): MonthSummary[] {
+  return Array.from({ length: 12 }, (_, i) => summarize({ year, month: i + 1 }, salaries, items));
+}
+
+export type SeriesRow = { seriesId: string; kind: Item["kind"]; name: string; category: string; loan: boolean; cells: (Item | null)[]; total: number };
+
+/** En rad per återkommande post, en cell per månad. Som i ett kalkylark. */
+export function toRows(months: MonthSummary[], kind: Item["kind"]): SeriesRow[] {
+  const rows = new Map<string, SeriesRow>();
+  for (const m of months)
+    for (const item of kind === "INCOME" ? m.incomes : m.expenses) {
+      const row = rows.get(item.seriesId) ?? { seriesId: item.seriesId, kind, name: item.name, category: item.category, loan: Boolean(item.loanId), cells: Array(12).fill(null), total: 0 };
+      // Senaste månadens namn och kategori vinner.
+      row.name = item.name;
+      row.category = item.category;
+      row.cells[m.month - 1] = item;
+      row.total += item.amount;
+      rows.set(item.seriesId, row);
+    }
+  const order = (r: SeriesRow) => EXPENSE_CATEGORIES.findIndex((c) => c.id === r.category);
+  return [...rows.values()].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name, "sv"));
+}

@@ -1,0 +1,112 @@
+import { z } from "zod";
+import { CATEGORY_IDS } from "./categories";
+import { MAX_LOAN_MONTHS, monthlyFor, schedule } from "./loan";
+import { parseKr } from "./money";
+import { MAX_YEAR, MIN_YEAR } from "./period";
+
+const MAX_ORE = 1_000_000_000; // 10 miljoner kronor, ryms i databasens heltal
+
+export const year = z.int().min(MIN_YEAR).max(MAX_YEAR);
+export const month = z.int().min(1).max(12);
+const id = z.string().min(1).max(64);
+
+/** Belopp som text ("1 235,50") till öre. */
+export const amount = z.string().transform((v, ctx) => {
+  const ore = parseKr(v);
+  if (ore === null) ctx.addIssue({ code: "custom", message: "Skriv ett belopp, till exempel 1 235 eller 99,50." });
+  else if (ore > MAX_ORE) ctx.addIssue({ code: "custom", message: "Beloppet får vara högst 10 miljoner kronor." });
+  return ore ?? z.NEVER;
+});
+
+export const name = z.string().trim().min(2, "Namnet behöver minst 2 tecken.").max(60, "Namnet får ha högst 60 tecken.");
+export const email = z.string().trim().toLowerCase().pipe(z.email("Skriv en giltig e-postadress."));
+export const password = z.string().min(10, "Lösenordet behöver minst 10 tecken.").max(128, "Lösenordet får ha högst 128 tecken.");
+export const username = z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,24}$/, "Använd 3 till 24 tecken: a–z, siffror, punkt, bindestreck eller understreck.");
+
+const itemFields = {
+  name: z.string().trim().min(1, "Ge posten ett namn.").max(60, "Namnet får ha högst 60 tecken."),
+  amount,
+  category: z.enum([...CATEGORY_IDS, "inkomst"]),
+  dueDay: z.int().min(1).max(31).nullable(),
+};
+const scope = z.enum(["one", "forward"]);
+
+export const createItem = z.object({ ...itemFields, kind: z.enum(["INCOME", "EXPENSE"]), year, month, repeat: z.enum(["once", "year", "24"]) });
+export const updateItem = z.object({ ...itemFields, id, scope });
+export const deleteItem = z.object({ id, scope });
+export const setPaid = z.object({ id, paid: z.boolean() });
+export const setCell = z.object({ seriesId: id, year, month, amount: z.union([z.literal("").transform(() => null), amount]) });
+export const fillRow = z.object({ seriesId: id, year });
+export const period = z.object({ year, month });
+export const onlyYear = z.object({ year });
+
+export const salary = z.object({
+  year, month,
+  gross: z.int("Skriv lönen i hela kronor.").min(0).max(10_000_000, "Lönen får vara högst 10 miljoner kronor."),
+  municipalityCode: z.string().regex(/^\d{4}$/, "Välj kommunen du bor i."),
+  parish: z.string().max(100).nullable(),
+  churchMember: z.boolean(),
+  senior: z.boolean(),
+});
+export const saveSalary = salary.extend({ scope });
+
+export const event = z.object({
+  id: id.nullable(),
+  title: z.string().trim().min(1, "Ge händelsen ett namn.").max(80, "Namnet får ha högst 80 tecken."),
+  date: z.iso.date("Välj ett datum."),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Skriv tiden som 14:30.").or(z.literal("").transform(() => null)).nullable(),
+  note: z.string().trim().max(500, "Anteckningen får ha högst 500 tecken.").transform((v) => v || null).nullable(),
+});
+export const byId = z.object({ id });
+
+export const friendRequest = z.object({ who: z.string().trim().toLowerCase().min(3, "Skriv ett användarnamn eller en e-postadress.").max(254) });
+export const share = z.object({ friendId: id, what: z.enum(["budget", "calendar"]), on: z.boolean() });
+export const message = z.object({ username: z.string().min(1).max(64), body: z.string().trim().min(1, "Skriv något först.").max(2000, "Meddelandet får ha högst 2 000 tecken.") });
+
+export const profile = z.object({ name, username, payday: z.int().min(1, "Välj en dag mellan 1 och 31.").max(31, "Välj en dag mellan 1 och 31.") });
+export const newPassword = z.object({ password });
+export const adminUser = z.object({ id, name, username, email, role: z.enum(["USER", "ADMIN"]), blocked: z.boolean() });
+
+export const onlyEmail = z.object({ email });
+export const signIn = z.object({ email, password: z.string().min(1, "Skriv ditt lösenord.") });
+export const signUp = z.object({ name, email, password });
+
+/** "5,95" → 595 */
+export const rate = z.string().transform((v, ctx) => {
+  const clean = v.replace(/[\s%]/g, "").replace(",", ".");
+  const n = Number(clean);
+  if (!/^\d+(\.\d{1,2})?$/.test(clean) || n > 100) { ctx.addIssue({ code: "custom", message: "Skriv räntan i procent, till exempel 5,95." }); return z.NEVER; }
+  return Math.round(n * 100);
+});
+export const loan = z.object({
+  name: itemFields.name,
+  debt: amount.refine((v) => v > 0, "Skriv hur mycket som är kvar av lånet."),
+  rate,
+  fee: z.literal("").transform(() => 0).or(amount),
+  dueDay: itemFields.dueDay,
+  mode: z.enum(["ANNUITY", "STRAIGHT", "FIXED"]),
+  months: z.string().trim(),
+  payment: z.string().trim(),
+}).transform((v, ctx) => {
+  const plan = v.mode === "STRAIGHT" ? "STRAIGHT" as const : "ANNUITY" as const;
+  let monthly: number;
+  if (v.mode === "FIXED") {
+    const paid = parseKr(v.payment);
+    if (!paid) { ctx.addIssue({ code: "custom", path: ["payment"], message: "Skriv vad du betalar varje månad." }); return z.NEVER; }
+    monthly = paid - v.fee;
+  } else {
+    const n = Number(v.months);
+    if (!Number.isInteger(n) || n < 1 || n > MAX_LOAN_MONTHS) { ctx.addIssue({ code: "custom", path: ["months"], message: "Skriv antal månader, mellan 1 och 600." }); return z.NEVER; }
+    monthly = monthlyFor(plan, v.debt, v.rate, n);
+  }
+  const terms = { plan, rate: v.rate, fee: v.fee, monthly };
+  const plannedMonths = schedule(v.debt, terms);
+  if (!plannedMonths) {
+    ctx.addIssue({ code: "custom", path: [v.mode === "FIXED" ? "payment" : "months"], message: "Lånet blir aldrig betalt. Beloppet behöver vara större än räntan och avgiften." });
+    return z.NEVER;
+  }
+  return { name: v.name, dueDay: v.dueDay, debt: v.debt, terms, months: plannedMonths };
+});
+/** itemId = null skapar ett nytt lån från och med månaden, annars räknas lånet om därifrån. */
+export const saveLoan = z.object({ itemId: id.nullable(), year, month, values: loan });
+export const extraPayment = z.object({ itemId: id, amount: amount.refine((v) => v > 0, "Skriv hur mycket extra du betalar.") });

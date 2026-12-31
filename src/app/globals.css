@@ -1,0 +1,100 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --bg: #e9eeec;
+  --surface: #fbfcfb;
+  --sunken: #eef3f1;
+  --ink: #13262b;
+  --muted: #50656a;
+  --line: #d0dbd7;
+  --brand: #0e5a63;
+  --on-brand: #f3f9f7;
+  --accent: #a94d17;
+  --pos: #0b7058;
+  --neg: #b0302a;
+  --note: #0d4a53;
+  --note-ink: #f1f8f5;
+  --note-muted: #b3d3d0;
+  --note-line: #79c4be;
+  --note-warm: #f0a36b;
+  --cat-boende: #2f6fb5;
+  --cat-lan: #d9702b;
+  --cat-transport: #1d9a7c;
+  --cat-abonnemang: #b98a12;
+  --cat-forsakring: #8a55b8;
+  --cat-ovrigt: #c8414b;
+}
+.dark {
+  color-scheme: dark;
+  --bg: #0b1719;
+  --surface: #122427;
+  --sunken: #0e1d20;
+  --ink: #e7f0ed;
+  --muted: #97acad;
+  --line: #254045;
+  --brand: #82cdc6;
+  --on-brand: #08191b;
+  --accent: #f0a066;
+  --pos: #63d0ab;
+  --neg: #f4938a;
+  --note: #15424a;
+  --cat-boende: #4c8fd6;
+  --cat-lan: #dd7a3a;
+  --cat-transport: #26a586;
+  --cat-abonnemang: #b98f26;
+  --cat-forsakring: #a376d1;
+  --cat-ovrigt: #dc626a;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-accent: var(--accent);
+  --color-pos: var(--pos);
+  --color-neg: var(--neg);
+  --color-note: var(--note);
+  --color-note-ink: var(--note-ink);
+  --color-note-muted: var(--note-muted);
+  --color-note-line: var(--note-line);
+  --color-note-warm: var(--note-warm);
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-display: var(--font-head), var(--font-body), system-ui, sans-serif;
+}
+
+@layer base {
+  * { border-color: var(--line); }
+  html { background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; }
+  body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.5; min-height: 100dvh; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.015em; line-height: 1.15; text-wrap: balance; }
+  button, summary, [role="switch"], select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  ::selection { background: color-mix(in oklab, var(--brand) 28%, transparent); }
+  dialog { color: inherit; }
+  dialog::backdrop { background: rgb(6 18 20 / 0.55); }
+}
+
+@layer components {
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .card { background: var(--surface); border-radius: 1.25rem; padding: 1.25rem; }
+  @media (min-width: 640px) { .card { padding: 1.5rem; } }
+  .input {
+    width: 100%; min-height: 2.75rem; padding: 0.5rem 0.875rem; border-radius: 0.75rem;
+    background: var(--sunken); border: 1px solid var(--line); color: var(--ink); font-size: 1rem;
+  }
+  .input::placeholder { color: var(--muted); opacity: 0.85; }
+  .input[aria-invalid="true"] { border-color: var(--neg); }
+  .on-note :focus-visible { outline-color: var(--note-warm); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

@@ -1,0 +1,28 @@
+name: economy
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: economy
+      POSTGRES_PASSWORD: economy
+      POSTGRES_DB: economy
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - economy-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U economy -d economy"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Fångar all e-post lokalt. Öppna http://localhost:8025 för att läsa den.
+  mail:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  economy-db:

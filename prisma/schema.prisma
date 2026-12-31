@@ -1,0 +1,242 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum ItemKind {
+  INCOME
+  EXPENSE
+}
+
+enum FriendStatus {
+  PENDING
+  ACCEPTED
+}
+
+// ─── Konto & inloggning (Better Auth) ────────────────────────────────
+
+model User {
+  id            String   @id
+  name          String
+  username      String   @unique
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  role          Role     @default(USER)
+  blocked       Boolean  @default(false)
+  payday        Int      @default(25)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions         Session[]
+  accounts         Account[]
+  avatar           Avatar?
+  salaries         Salary[]
+  items            BudgetItem[]
+  loans            Loan[]
+  events           Event[]
+  sentRequests     Friendship[] @relation("requester")
+  receivedRequests Friendship[] @relation("addressee")
+  sharesGiven      Share[]      @relation("owner")
+  sharesReceived   Share[]      @relation("viewer")
+  sentMessages     Message[]    @relation("sender")
+  receivedMessages Message[]    @relation("recipient")
+}
+
+model Session {
+  id        String   @id
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+}
+
+model Avatar {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      Bytes
+  updatedAt DateTime @updatedAt
+}
+
+// ─── Ekonomi ─────────────────────────────────────────────────────────
+
+/// Lönen gäller från och med sin månad tills nästa rad tar över.
+model Salary {
+  id               String  @id @default(cuid(2))
+  userId           String
+  user             User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year             Int
+  month            Int
+  /// Bruttolön i hela kronor
+  gross            Int
+  municipalityCode String
+  parish           String?
+  churchMember     Boolean @default(false)
+  /// Fyllt 66 år vid årets ingång
+  senior           Boolean @default(false)
+
+  @@unique([userId, year, month])
+}
+
+/// En post i en viss månad. Samma seriesId = samma återkommande post.
+model BudgetItem {
+  id        String   @id @default(cuid(2))
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      ItemKind
+  seriesId  String
+  year      Int
+  month     Int
+  name      String
+  /// Belopp i öre
+  amount    Int
+  category  String
+  dueDay    Int?
+  paid      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  loanId    String?
+  loan      Loan?    @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  /// Bara för lån, i öre: månadens ränta och skulden efter betalningen
+  interest  Int?
+  balance   Int?
+
+  @@unique([userId, seriesId, year, month])
+  @@index([userId, year, month])
+  @@index([loanId])
+}
+
+enum LoanPlan {
+  /// Samma summa varje månad
+  ANNUITY
+  /// Samma amortering varje månad, räntan sjunker
+  STRAIGHT
+}
+
+/// Villkoren som gäller framåt. Månaderna ligger som BudgetItem med ränta och skuld ifyllda.
+model Loan {
+  id      String       @id @default(cuid(2))
+  userId  String
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan    LoanPlan
+  /// Årsränta i hundradels procent, 5,95 % = 595
+  rate    Int
+  /// Avgift per månad i öre
+  fee     Int          @default(0)
+  /// ANNUITY: betalning per månad utan avgift. STRAIGHT: amortering per månad. I öre.
+  monthly Int
+  items   BudgetItem[]
+
+  @@index([userId])
+}
+
+// ─── Kalender ────────────────────────────────────────────────────────
+
+model Event {
+  id     String   @id @default(cuid(2))
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title  String
+  date   DateTime @db.Date
+  /// "HH:MM", tomt = heldag
+  time   String?
+  note   String?
+
+  @@index([userId, date])
+}
+
+// ─── Vänner, delning & chatt ─────────────────────────────────────────
+
+model Friendship {
+  id          String       @id @default(cuid(2))
+  requesterId String
+  requester   User         @relation("requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addresseeId String
+  addressee   User         @relation("addressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+  /// De båda id:na sorterade, så att ett par bara kan ha en relation
+  pairKey     String       @unique
+  status      FriendStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+
+  @@index([requesterId])
+  @@index([addresseeId])
+}
+
+/// Vad ägaren låter en vän se.
+model Share {
+  ownerId  String
+  owner    User    @relation("owner", fields: [ownerId], references: [id], onDelete: Cascade)
+  viewerId String
+  viewer   User    @relation("viewer", fields: [viewerId], references: [id], onDelete: Cascade)
+  budget   Boolean @default(false)
+  calendar Boolean @default(false)
+
+  @@id([ownerId, viewerId])
+  @@index([viewerId])
+}
+
+model Message {
+  id          String    @id @default(cuid(2))
+  senderId    String
+  sender      User      @relation("sender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipientId String
+  recipient   User      @relation("recipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  body        String
+  createdAt   DateTime  @default(now())
+  readAt      DateTime?
+
+  @@index([senderId, recipientId, createdAt])
+  @@index([recipientId, readAt])
+}

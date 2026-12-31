@@ -1,0 +1,98 @@
+import { expect, test } from "@playwright/test";
+import { signUp } from "./helpers";
+
+test("lön, utgifter, årsvy och statistik hänger ihop", async ({ browser }) => {
+  const { page } = await signUp(browser, "Berit");
+  await page.goto("/budget?ar=2027&manad=3");
+  await expect(page.getByRole("heading", { name: "Mars 2027" })).toBeVisible();
+
+  // Upplands Väsby 2027: tabell 32 utan och 33 med kyrkoavgift.
+  await page.getByRole("button", { name: "Lägg in lön" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Bruttolön per månad").fill("24 100");
+  await dialog.getByLabel("Kommun").selectOption("0114");
+  await expect(dialog.getByText("Skatt enligt tabell 32")).toBeVisible();
+  await dialog.getByRole("switch", { name: "Medlem i Svenska kyrkan" }).click();
+  await expect(dialog.getByText("Skatt enligt tabell 33")).toBeVisible();
+  await expect(dialog.getByText("19 686 kr")).toBeVisible(); // 24 100 − 4 414
+  await dialog.getByRole("button", { name: "Spara lönen" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("button", { name: "Lägg till utgift" }).click();
+  const form = page.getByRole("form", { name: "Ny utgift" });
+  await form.getByLabel("Namn").fill("Hyra");
+  await expect(form.getByLabel("Kategori")).toHaveValue("boende");
+  await form.getByLabel("Belopp").fill("inget");
+  await form.getByRole("button", { name: "Lägg till" }).click();
+  await expect(form.getByText("Skriv ett belopp")).toBeVisible();
+  await form.getByLabel("Belopp").fill("8 614,50");
+  await form.getByLabel("Förfaller").selectOption("31");
+  await form.getByLabel("Upprepa").selectOption("year");
+  await form.getByRole("button", { name: "Lägg till" }).click();
+  await expect(page.getByRole("button", { name: /Ändra Hyra/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Kvar i mars" })).toContainText("11 072 kr"); // 19 686 − 8 614,50
+
+  await page.getByRole("checkbox", { name: "Hyra är betald" }).click();
+  await expect(page.getByText("Allt är betalt den här månaden.")).toBeVisible();
+
+  // Ändra framåt från april: mars ska vara orörd.
+  await page.getByRole("link", { name: "April 2027" }).click();
+  await expect(page.getByRole("heading", { name: "April 2027" })).toBeVisible();
+  await page.getByRole("button", { name: /Ändra Hyra/ }).click();
+  await page.getByRole("dialog").getByLabel("Belopp").fill("9000");
+  await page.getByText("April och framåt").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Spara" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await page.getByRole("link", { name: "År", exact: true }).click();
+  const table = page.getByRole("region", { name: "Budget 2027" });
+  await expect(table.getByLabel("Hyra, Mars")).toHaveValue(/^8\s614,50$/);
+  await expect(table.getByLabel("Hyra, December")).toHaveValue(/^9\s000$/);
+  await table.getByLabel("Hyra, Maj").fill("");
+  await table.getByLabel("Hyra, Maj").press("Enter");
+  await table.getByLabel("Hyra, Juni").fill("7500");
+  await table.getByLabel("Hyra, Juni").press("Enter");
+  await expect(table.getByRole("row", { name: /Hyra/ })).toContainText("79 114,50"); // 8 614,50 + 9 000×7 + 7 500
+
+  await page.getByRole("link", { name: "Kalender" }).first().click();
+  await page.goto("/kalender?ar=2027&manad=4");
+  await page.getByRole("button", { name: /^30 april/ }).click(); // 31:a blir 30 april
+  await expect(page.getByRole("region", { name: "Fredag 30 april" })).toContainText("Hyra");
+  await page.getByRole("button", { name: "Ny händelse" }).click();
+  await page.getByLabel("Vad händer?").fill("Ring banken");
+  await page.getByRole("dialog").getByRole("button", { name: "Spara" }).click();
+  await expect(page.getByRole("button", { name: "Ändra Ring banken" })).toBeVisible();
+
+  await page.goto("/statistik?ar=2027");
+  await expect(page.getByText("Största utgifterna")).toBeVisible();
+  await expect(page.locator(".recharts-bar-rectangle").first()).toBeVisible();
+});
+
+test("lön bara en månad, och kopiering från förra månaden", async ({ browser }) => {
+  const { page } = await signUp(browser, "Klas");
+  const salary = async (month: number, gross: string, once: boolean) => {
+    await page.goto(`/budget?ar=2027&manad=${month}`);
+    await page.getByRole("button", { name: /Lägg in lön|Ändra lön/ }).click();
+    const d = page.getByRole("dialog");
+    await d.getByLabel("Bruttolön per månad").fill(gross);
+    await d.getByLabel("Kommun").selectOption("0180");
+    if (once) await d.getByText("Bara den här månaden").click();
+    await d.getByRole("button", { name: "Spara lönen" }).click();
+    await expect(d).toBeHidden();
+  };
+  await salary(1, "40000", false);
+  await salary(2, "52000", true);
+  await page.goto("/budget?ar=2027&manad=2");
+  await expect(page.getByText("52 000 kr")).toBeVisible();
+  await page.goto("/budget?ar=2027&manad=3");
+  await expect(page.getByText("40 000 kr")).toBeVisible();
+
+  await page.getByRole("button", { name: "Lägg till utgift" }).click();
+  await page.getByLabel("Namn").fill("Spotify");
+  await page.getByLabel("Belopp").fill("249");
+  await page.getByRole("form").getByRole("button", { name: "Lägg till" }).click();
+  await expect(page.getByRole("button", { name: /Ändra Spotify/ })).toBeVisible();
+  await page.goto("/budget?ar=2027&manad=4");
+  await page.getByRole("button", { name: "Kopiera från mars" }).click();
+  await expect(page.getByRole("button", { name: /Ändra Spotify/ })).toBeVisible();
+});
