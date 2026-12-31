@@ -1,4 +1,5 @@
 "use server";
+import { APIError } from "better-auth/api";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import sharp from "sharp";
@@ -52,4 +53,25 @@ export async function removeAvatar(): Promise<Result> {
   await db.$transaction([db.avatar.deleteMany({ where: { userId: user.id } }), db.user.update({ where: { id: user.id }, data: { image: null } })]);
   revalidatePath("/", "layout");
   return { ok: true, data: null };
+}
+
+/** Tar bort mitt konto med allt som hör till det. Kräver lösenord, eller användarnamnet om kontot bara har Google. */
+export async function deleteOwnAccount(input: unknown) {
+  return run(s.deleteAccount, input, async ({ confirm }, user) => {
+    const credential = await db.account.findFirst({ where: { userId: user.id, providerId: "credential" }, select: { id: true } });
+    if (credential) {
+      const ok = await auth.api.verifyPassword({ body: { password: confirm }, headers: await headers() }).then(() => true, (e) => {
+        if (e instanceof APIError) return false;
+        throw e;
+      });
+      if (!ok) throw new UserError("Lösenordet stämmer inte.");
+    } else if (confirm.trim().toLowerCase().replace(/^@/, "") !== user.username) {
+      throw new UserError("Användarnamnet stämmer inte.");
+    }
+    if (user.role === "ADMIN") {
+      const [admins, others] = await Promise.all([db.user.count({ where: { role: "ADMIN", NOT: { id: user.id } } }), db.user.count({ where: { NOT: { id: user.id } } })]);
+      if (others && !admins) throw new UserError("Du är den enda admin. Gör någon annan till admin först.");
+    }
+    await db.user.delete({ where: { id: user.id } });
+  }, { refresh: false });
 }

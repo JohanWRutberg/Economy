@@ -27,12 +27,34 @@ test("vänner, delning och chatt", async ({ browser }) => {
   // Vänskap räcker inte, delningen måste slås på.
   await peek();
   await expect(denied).toBeVisible();
+  await bo.page.goto(`/budget?ihop=${anna.username}`);
+  await expect(denied).toBeVisible();
   await anna.page.getByRole("switch", { name: "Budget och statistik" }).click();
   await expect(anna.page.getByRole("switch", { name: "Budget och statistik" })).toBeChecked();
   await expect(anna.page.getByRole("switch", { name: "Budget och statistik" })).toBeEnabled();
   await peek();
   await expect(bo.page.getByText("Hemlig räkning")).toBeVisible();
   await expect(bo.page.getByRole("button", { name: "Lägg till utgift" })).toHaveCount(0);
+
+  // Ihopslaget: Bosses inkomst och Annas utgift i samma budget.
+  await bo.page.goto("/budget");
+  await bo.page.getByRole("button", { name: "Lägg till inkomst" }).click();
+  await bo.page.getByLabel("Namn").fill("Extrajobb");
+  await bo.page.getByLabel("Belopp efter skatt").fill("1000");
+  await bo.page.getByRole("form").getByRole("button", { name: "Lägg till" }).click();
+  await expect(bo.page.getByRole("button", { name: /Ändra Extrajobb/ })).toBeVisible();
+  await bo.page.getByRole("link", { name: "Tillsammans" }).click();
+  await expect(bo.page.getByRole("heading", { name: "Vem står för vad" })).toBeVisible();
+  await expect(bo.page.getByRole("row", { name: /^Ihop/ })).toHaveText(/1\s000 kr.*321 kr.*679 kr/);
+  await expect(bo.page.getByText("Hemlig räkning")).toBeVisible();
+  await bo.page.goto(`/statistik?ihop=${anna.username}`);
+  await expect(bo.page.getByText("Kvar över året")).toBeVisible();
+  await bo.page.goto("/oversikt");
+  await expect(bo.page.getByText(/Kvar ihop i .*679 kr/)).toBeVisible();
+  // Bosse har inte delat något, så Anna kan inte se eller slå ihop hans.
+  await anna.page.goto(`/budget?ihop=${bo.username}`);
+  await expect(anna.page.getByRole("heading", { name: "Det här delas inte med dig" })).toBeVisible();
+
   await bo.page.goto(`/kalender?van=${anna.username}`);
   await expect(denied).toBeVisible();
 
@@ -52,5 +74,7 @@ test("vänner, delning och chatt", async ({ browser }) => {
   await anna.page.getByRole("dialog").getByRole("button", { name: "Ta bort vän" }).click();
   await expect(anna.page.getByRole("heading", { name: "Inga vänner än" })).toBeVisible();
   await peek();
+  await expect(denied).toBeVisible();
+  await bo.page.goto(`/budget?ihop=${anna.username}`);
   await expect(denied).toBeVisible();
 });

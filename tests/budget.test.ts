@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { type Item, type SalaryRow, salaryFor, summarize, summarizeYear, toRows } from "@/lib/budget";
+import { type Item, mergeYears, type SalaryRow, salaryFor, summarize, summarizeYear, toRows } from "@/lib/budget";
 import { formatKr, parseKr } from "@/lib/money";
+import { shortNames } from "@/lib/names";
 import { daysIn, payDate, periodFrom, shift, today, weekNumber } from "@/lib/period";
 
 const item = (o: Partial<Item>): Item => ({ id: "x", kind: "EXPENSE", seriesId: "s", year: 2027, month: 1, name: "Hyra", amount: 861_400, category: "boende", dueDay: null, paid: false, loanId: null, interest: null, balance: null, ...o });
@@ -26,6 +27,35 @@ describe("månad", () => {
     const [row] = toRows(months, "EXPENSE");
     expect(row.total).toBe(1_719_200);
     expect(row.cells.filter(Boolean)).toHaveLength(2);
+  });
+});
+
+describe("två budgetar ihop", () => {
+  const anna = summarizeYear(2027, [salary({})], [item({ seriesId: "a", amount: 800_000, paid: true })]);
+  const bo = summarizeYear(2027, [salary({ gross: 30_000 })], [item({ seriesId: "b", amount: 200_000 }), item({ seriesId: "c", month: 2, category: "lan", amount: 50_000 })]);
+  const both = mergeYears([{ who: "Anna", months: anna }, { who: "Bo", months: bo }]);
+
+  it("summerar varje månad och kategori", () => {
+    expect(both).toHaveLength(12);
+    both.forEach((m, i) => {
+      expect(m.left).toBe(anna[i].left + bo[i].left);
+      expect(m.income - m.spent).toBe(m.left);
+      expect(Object.values(m.byCategory).reduce((a, b) => a + b)).toBe(m.spent);
+      expect(m.gross - m.tax).toBe(m.net);
+    });
+    expect(both[0].spent).toBe(1_000_000);
+    expect(both[0].paid).toBe(800_000);
+    expect(both[1].byCategory.lan).toBe(50_000);
+  });
+
+  it("håller isär vems posten är, även med samma namn", () => {
+    expect(toRows(both, "EXPENSE").filter((r) => r.name === "Hyra").map((r) => r.who).sort()).toEqual(["Anna", "Bo", "Bo"]);
+    expect(anna[0].expenses[0].who).toBeUndefined();
+  });
+
+  it("använder användarnamn när förnamnen är lika", () => {
+    expect(shortNames([{ name: "Anna Ek", username: "anna" }, { name: "Bo Ek", username: "bo" }])).toEqual(["Anna", "Bo"]);
+    expect(shortNames([{ name: "Anna Ek", username: "anna" }, { name: "anna Alm", username: "aalm" }])).toEqual(["@anna", "@aalm"]);
   });
 });
 

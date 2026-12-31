@@ -4,54 +4,57 @@ import { AddLoan } from "@/components/budget/loan";
 import { BudgetNote } from "@/components/budget/note";
 import { PeriodNav } from "@/components/budget/period-nav";
 import { SalaryCard } from "@/components/budget/salary-card";
+import { TogetherMonth } from "@/components/budget/together";
+import { WhoseBudget } from "@/components/budget/whose";
 import { YearTable } from "@/components/budget/year-table";
-import { FriendBanner, NotShared, PageHeader, Tabs } from "@/components/shell/page";
+import { NotShared, PageHeader, Tabs } from "@/components/shell/page";
 import { toRows } from "@/lib/budget";
 import { formatKr } from "@/lib/money";
 import { MONTHS, periodFrom, periodHref, shift, today } from "@/lib/period";
 import { listMunicipalities } from "@/lib/tax";
-import { getYear } from "@/server/budget";
-import { resolveOwner } from "@/server/friends";
+import { getViewYear } from "@/server/budget";
+import { resolveBudget } from "@/server/friends";
 import { requireUser } from "@/server/session";
 
 export const metadata: Metadata = { title: "Budget" };
 
 export default async function BudgetPage({ searchParams }: PageProps<"/budget">) {
   const [me, params] = await Promise.all([requireUser(), searchParams]);
-  const access = await resolveOwner(me, params.van, "budget");
-  if (!access) return <NotShared />;
-  const { owner, readOnly } = access;
+  const view = await resolveBudget(me, params);
+  if (!view) return <NotShared />;
+  const { readOnly, extra } = view;
   const now = today();
   const period = periodFrom(params, now);
-  const van = readOnly ? owner.username : undefined;
   const yearView = params.vy === "ar";
-  const months = await getYear(owner.id, period.year);
+  const { months, people } = await getViewYear(view, period.year);
   const m = months[period.month - 1];
 
   const header = (
     <>
-      {readOnly && <FriendBanner owner={owner} back={periodHref("/budget", period)} />}
+      <WhoseBudget meId={me.id} view={view} base="/budget" period={period} vy={yearView ? "ar" : undefined} />
       <PageHeader title={yearView ? `Budget ${period.year}` : `${MONTHS[period.month - 1]} ${period.year}`}>
         <Tabs label="Välj vy" items={[
-          { label: "Månad", active: !yearView, href: periodHref("/budget", period, { van }) },
-          { label: "År", active: yearView, href: periodHref("/budget", period, { van, vy: "ar" }) },
+          { label: "Månad", active: !yearView, href: periodHref("/budget", period, extra) },
+          { label: "År", active: yearView, href: periodHref("/budget", period, { ...extra, vy: "ar" }) },
         ]} />
       </PageHeader>
-      <div className="mb-5"><PeriodNav base="/budget" period={period} now={now} months={!yearView} extra={{ van, vy: yearView ? "ar" : undefined }} /></div>
+      <div className="mb-5"><PeriodNav base="/budget" period={period} now={now} months={!yearView} extra={{ ...extra, vy: yearView ? "ar" : undefined }} /></div>
     </>
   );
 
   if (yearView) {
-    const previous = months.some((x) => x.expenses.length) ? null : (await getYear(owner.id, period.year - 1))[11];
+    const previous = months.some((x) => x.expenses.length) ? null : (await getViewYear(view, period.year - 1)).months[11];
     return (
       <>
         {header}
-        <YearTable year={period.year} now={now} readOnly={readOnly} van={van} incomes={toRows(months, "INCOME")} expenses={toRows(months, "EXPENSE")}
+        <YearTable year={period.year} now={now} readOnly={readOnly} extra={extra} incomes={toRows(months, "INCOME")} expenses={toRows(months, "EXPENSE")}
           canCopy={Boolean(previous && previous.expenses.length + previous.incomes.length)}
           months={months.map(({ month, net, income, spent, left }) => ({ month, net, income, spent, left }))} />
       </>
     );
   }
+
+  if (view.kind === "together") return <>{header}<TogetherMonth month={m} people={people.map((p) => ({ who: p.who, month: p.months[period.month - 1] }))} /></>;
 
   const municipalities = readOnly ? [] : listMunicipalities(period.year).map((x): [string, string] => [x.code, x.name]);
   const before = MONTHS[shift(period, -1).month - 1].toLowerCase();

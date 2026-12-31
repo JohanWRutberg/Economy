@@ -11,14 +11,14 @@ import { Button } from "../ui/button";
 import { useAction } from "../use-action";
 
 type YearMonth = Pick<MonthSummary, "month" | "net" | "income" | "spent" | "left">;
-type Props = { year: number; now: Period; months: YearMonth[]; incomes: SeriesRow[]; expenses: SeriesRow[]; readOnly: boolean; canCopy: boolean; van?: string };
+type Props = { year: number; now: Period; months: YearMonth[]; incomes: SeriesRow[]; expenses: SeriesRow[]; readOnly: boolean; canCopy: boolean; extra?: Record<string, string | undefined> };
 
 const first = "sticky left-0 z-10 min-w-40 max-w-46 bg-surface pr-2 pl-4 text-left font-medium";
 const cell = "num h-10 min-w-[4.6rem] px-2 text-right";
 
 const move = (from: HTMLElement, row: number, col: number) => from.closest("table")?.querySelector<HTMLInputElement>(`[data-cell="${row}-${col}"]`)?.focus();
 
-export function YearTable({ year, now, months, incomes, expenses, readOnly, canCopy, van }: Props) {
+export function YearTable({ year, now, months, incomes, expenses, readOnly, canCopy, extra }: Props) {
   const [pending, run] = useAction();
   const total = (k: keyof Omit<YearMonth, "month">) => months.reduce((n, m) => n + m[k], 0);
   const isNow = (m: number) => year === now.year && m === now.month;
@@ -39,7 +39,7 @@ export function YearTable({ year, now, months, incomes, expenses, readOnly, canC
         <th scope="row" className={cn(first, "group-hover:bg-sunken")}>
           <span className="flex items-center gap-2">
             {r.kind === "EXPENSE" && <span className="size-2 shrink-0 rounded-full" style={{ background: categoryColor(r.category) }} />}
-            <span className="truncate" title={r.name}>{r.name}</span>
+            <span className="min-w-0" title={r.who ? `${r.name}, ${r.who}` : r.name}><span className="block truncate">{r.name}</span>{r.who && <span className="block truncate text-xs text-muted">{r.who}</span>}</span>
             {!readOnly && !r.loan && last < 11 && <button type="button" disabled={pending} onClick={() => run(() => fillRow({ seriesId: r.seriesId, year }), { done: `${r.name} är ifylld till december.` })} aria-label={`Fyll ${r.name} till december`} title="Fyll resten av året med samma belopp" className="ml-auto grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"><ChevronsRight className="size-4" /></button>}
           </span>
         </th>
@@ -84,7 +84,7 @@ export function YearTable({ year, now, months, incomes, expenses, readOnly, canC
               <th scope="col" className={cn(first, "h-14 text-muted")}>Kronor</th>
               {MONTHS_SHORT.map((m, i) => (
                 <th key={m} scope="col" className={cn("px-1 text-right", isNow(i + 1) && "bg-brand/8")}>
-                  <Link href={periodHref("/budget", { year, month: i + 1 }, { van })} aria-label={`Öppna ${MONTHS[i]} ${year}`} className="inline-flex min-h-10 items-center rounded-lg px-2 font-semibold underline-offset-4 hover:underline">{m}</Link>
+                  <Link href={periodHref("/budget", { year, month: i + 1 }, extra)} aria-label={`Öppna ${MONTHS[i]} ${year}`} className="inline-flex min-h-10 items-center rounded-lg px-2 font-semibold underline-offset-4 hover:underline">{m}</Link>
                 </th>
               ))}
               <th scope="col" className="pr-4 text-right font-semibold">Hela året</th>

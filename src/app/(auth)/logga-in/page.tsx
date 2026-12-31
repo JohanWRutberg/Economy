@@ -12,11 +12,12 @@ const ERRORS: Record<string, string> = {
   INVALID_TOKEN: "Länken har gått ut eller redan använts. Logga in så skickar vi en ny.",
 };
 
-async function LinkError({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+async function LinkError({ searchParams }: { searchParams: Promise<{ error?: string; borttaget?: string }> }) {
+  const { error, borttaget } = await searchParams;
+  if (borttaget) return <p role="status" className="rounded-xl bg-sunken px-4 py-3">Ditt konto och allt som hörde till det är borttaget.</p>;
   return error ? <Problem text={ERRORS[error] ?? "Inloggningen avbröts. Försök igen."} /> : null;
 }
-export default function Page(props: { searchParams: Promise<{ error?: string }> }) {
+export default function Page(props: { searchParams: Promise<{ error?: string; borttaget?: string }> }) {
   // Formuläret ligger utanför Suspense. Annars byts det ut medan man skriver.
   return <SignInForm google={googleEnabled} linkError={<Suspense fallback={null}><LinkError {...props} /></Suspense>} />;
 }

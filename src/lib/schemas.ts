@@ -65,7 +65,9 @@ export const message = z.object({ username: z.string().min(1).max(64), body: z.s
 
 export const profile = z.object({ name, username, payday: z.int().min(1, "Välj en dag mellan 1 och 31.").max(31, "Välj en dag mellan 1 och 31.") });
 export const newPassword = z.object({ password });
-export const adminUser = z.object({ id, name, username, email, role: z.enum(["USER", "ADMIN"]), blocked: z.boolean() });
+export const deleteAccount = z.object({ confirm: z.string().max(128) });
+/** E-posten ingår inte. Den som kan byta den kan också ta över kontot och se personens ekonomi. */
+export const adminUser = z.object({ id, name, username, role: z.enum(["USER", "ADMIN"]), blocked: z.boolean() });
 
 export const onlyEmail = z.object({ email });
 export const signIn = z.object({ email, password: z.string().min(1, "Skriv ditt lösenord.") });

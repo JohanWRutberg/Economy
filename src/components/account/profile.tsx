@@ -6,10 +6,11 @@ import { toast } from "sonner";
 import { authClient, authMessage } from "@/lib/auth-client";
 import { cn } from "@/lib/cn";
 import * as s from "@/lib/schemas";
-import { createPassword, removeAvatar, saveAvatar, saveProfile } from "@/server/account-actions";
+import { createPassword, deleteOwnAccount, removeAvatar, saveAvatar, saveProfile } from "@/server/account-actions";
 import type { CurrentUser } from "@/server/session";
 import { Avatar } from "../ui/avatar";
 import { Button } from "../ui/button";
+import { Dialog } from "../ui/dialog";
 import { TextField } from "../ui/form";
 import { useAction } from "../use-action";
 
@@ -132,5 +133,40 @@ export function ThemeChoice() {
         <button key={value} type="button" aria-pressed={ready && theme === value} onClick={() => setTheme(value)} className={cn("grid min-h-20 place-items-center content-center gap-1.5 rounded-2xl border text-sm font-semibold", ready && theme === value ? "border-brand bg-brand text-on-brand" : "bg-sunken hover:border-brand")}><Icon className="size-5" />{label}</button>
       ))}
     </div>
+  );
+}
+
+export function DeleteAccount({ username, hasPassword }: { username: string; hasPassword: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  const [gone, setGone] = useState(false);
+  const [pending, run] = useAction();
+  return (
+    <>
+      <Button variant="danger" onClick={() => { setError(""); setOpen(true); }}><Trash2 />Ta bort mitt konto</Button>
+      <Dialog open={open} onClose={() => setOpen(false)} title="Ta bort ditt konto?">
+        <form noValidate className="grid gap-5" onSubmit={(e) => {
+          e.preventDefault();
+          const confirm = String(new FormData(e.currentTarget).get("confirm"));
+          setError("");
+          run(() => deleteOwnAccount({ confirm }), {
+            onError: (r) => setError(r.error),
+            onOk: async () => {
+              setGone(true);
+              // Rensar inloggningskakan. Hel omladdning, så att inget av det gamla ligger kvar i minnet.
+              await authClient.signOut().catch(() => null);
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+              window.location.assign("/logga-in?borttaget=1");
+            },
+          });
+        }}>
+          <p>Din budget, dina lån, din kalender, dina vänner och alla chattmeddelanden raderas, även hos dem du chattat med. <strong>Det går inte att ångra.</strong></p>
+          {hasPassword
+            ? <TextField label="Skriv ditt lösenord för att bekräfta" name="confirm" type="password" autoComplete="current-password" error={error} />
+            : <TextField label={`Skriv ditt användarnamn, ${username}, för att bekräfta`} name="confirm" autoComplete="off" autoCapitalize="none" error={error} />}
+          <div className="flex flex-wrap gap-2"><Button type="submit" variant="danger" disabled={pending || gone}><Trash2 />{pending || gone ? "Tar bort …" : "Ta bort för alltid"}</Button><Button variant="ghost" onClick={() => setOpen(false)}>Behåll kontot</Button></div>
+        </form>
+      </Dialog>
+    </>
   );
 }

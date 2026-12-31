@@ -56,7 +56,7 @@ function EditUser({ user, self, onDone }: { user: AdminUser; self: boolean; onDo
     }}>
       <TextField label="Namn" name="name" autoComplete="off" defaultValue={user.name} error={errors.name} />
       <TextField label="Användarnamn" name="username" autoComplete="off" autoCapitalize="none" defaultValue={user.username} error={errors.username} />
-      <TextField label="E-post" name="email" type="email" autoComplete="off" defaultValue={user.email} error={errors.email} hint={self ? undefined : "En ny adress måste bekräftas vid nästa inloggning."} />
+      <div><p className="text-sm font-semibold">E-post</p><p className="mt-1 break-all">{user.email}</p><p className="mt-1 text-sm text-muted">Adressen kan bara bytas av personen själv, under Min profil.</p></div>
       {self ? <p className="text-sm text-muted">Du kan inte ändra din egen roll. Be en annan admin.</p> : <>
         <Segmented legend="Roll" value={role} onChange={setRole} options={[{ value: "USER", label: "User" }, { value: "ADMIN", label: "Admin" }]} />
         <Switch label="Spärra kontot" hint="Personen loggas ut och kan inte logga in." checked={blocked} onChange={setBlocked} />

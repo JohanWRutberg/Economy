@@ -16,6 +16,8 @@ export type Item = {
   loanId: string | null;
   interest: number | null;
   balance: number | null;
+  /** Vems posten är, när flera budgetar visas ihop */
+  who?: string;
 };
 export type SalaryRow = Period & {
   gross: number;
@@ -30,6 +32,9 @@ export type MonthSummary = Period & {
   salaryRow: SalaryRow | null;
   incomes: Item[];
   expenses: Item[];
+  /** Bruttolön och skatt */
+  gross: number;
+  tax: number;
   net: number;
   extra: number;
   income: number;
@@ -60,7 +65,7 @@ export function summarize(p: Period, salaries: SalaryRow[], items: Item[]): Mont
   const byCategory = Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.id, 0])) as Record<string, number>;
   for (const e of expenses) byCategory[e.category in byCategory ? e.category : "ovrigt"] += e.amount;
   return {
-    ...p, salary, salaryRow, incomes, expenses, net, extra, spent, byCategory,
+    ...p, salary, salaryRow, incomes, expenses, gross: (salary?.gross ?? 0) * 100, tax: (salary?.tax ?? 0) * 100, net, extra, spent, byCategory,
     income: net + extra,
     paid: sum(expenses.filter((e) => e.paid)),
     left: net + extra - spent,
@@ -71,14 +76,27 @@ export function summarizeYear(year: number, salaries: SalaryRow[], items: Item[]
   return Array.from({ length: 12 }, (_, i) => summarize({ year, month: i + 1 }, salaries, items));
 }
 
-export type SeriesRow = { seriesId: string; kind: Item["kind"]; name: string; category: string; loan: boolean; cells: (Item | null)[]; total: number };
+const TOTALS = ["gross", "tax", "net", "extra", "income", "spent", "paid", "left"] as const;
+
+/** Lägger ihop flera personers år till ett. Posterna behåller sin ägare i `who`. */
+export function mergeYears(people: { who: string; months: MonthSummary[] }[]): MonthSummary[] {
+  return people[0].months.map(({ year, month }, i) => {
+    const parts = people.map((p) => p.months[i]);
+    const owned = (kind: "incomes" | "expenses") => people.flatMap((p) => p.months[i][kind].map((item) => ({ ...item, who: p.who })));
+    const totals = Object.fromEntries(TOTALS.map((k) => [k, parts.reduce((n, m) => n + m[k], 0)])) as Record<(typeof TOTALS)[number], number>;
+    const byCategory = Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.id, parts.reduce((n, m) => n + m.byCategory[c.id], 0)]));
+    return { year, month, salary: null, salaryRow: null, incomes: owned("incomes"), expenses: owned("expenses"), ...totals, byCategory };
+  });
+}
+
+export type SeriesRow = { who?: string; seriesId: string; kind: Item["kind"]; name: string; category: string; loan: boolean; cells: (Item | null)[]; total: number };
 
 /** En rad per återkommande post, en cell per månad. Som i ett kalkylark. */
 export function toRows(months: MonthSummary[], kind: Item["kind"]): SeriesRow[] {
   const rows = new Map<string, SeriesRow>();
   for (const m of months)
     for (const item of kind === "INCOME" ? m.incomes : m.expenses) {
-      const row = rows.get(item.seriesId) ?? { seriesId: item.seriesId, kind, name: item.name, category: item.category, loan: Boolean(item.loanId), cells: Array(12).fill(null), total: 0 };
+      const row = rows.get(item.seriesId) ?? { who: item.who, seriesId: item.seriesId, kind, name: item.name, category: item.category, loan: Boolean(item.loanId), cells: Array(12).fill(null), total: 0 };
       // Senaste månadens namn och kategori vinner.
       row.name = item.name;
       row.category = item.category;

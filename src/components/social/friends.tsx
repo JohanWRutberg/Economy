@@ -1,5 +1,5 @@
 "use client";
-import { CalendarDays, ChartColumn, MessageCircle, UserMinus, UserPlus, WalletCards } from "lucide-react";
+import { CalendarDays, ChartColumn, HeartHandshake, MessageCircle, UserMinus, UserPlus, WalletCards } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { acceptFriend, removeFriend, sendFriendRequest, setShare } from "@/server/social-actions";
@@ -61,7 +61,7 @@ export function FriendCard({ friend: f }: { friend: Friend }) {
           <h3 className="mb-2 text-base">Delas med dig</h3>
           {f.received.budget || f.received.calendar ? (
             <div className="flex flex-wrap gap-2">
-              {f.received.budget && <><Link href={`/budget${q}`} className={small}><WalletCards />Budget</Link><Link href={`/statistik${q}`} className={small}><ChartColumn />Statistik</Link></>}
+              {f.received.budget && <><Link href={`/budget?ihop=${encodeURIComponent(f.username)}`} className={small}><HeartHandshake />Tillsammans</Link><Link href={`/budget${q}`} className={small}><WalletCards />Budget</Link><Link href={`/statistik${q}`} className={small}><ChartColumn />Statistik</Link></>}
               {f.received.calendar && <Link href={`/kalender${q}`} className={small}><CalendarDays />Kalender</Link>}
             </div>
           ) : <p className="text-muted">Inget just nu.</p>}

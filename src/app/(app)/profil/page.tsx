@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AvatarForm, EmailForm, PasswordForm, ProfileForm, ThemeChoice } from "@/components/account/profile";
+import { AvatarForm, DeleteAccount, EmailForm, PasswordForm, ProfileForm, ThemeChoice } from "@/components/account/profile";
 import { PageHeader } from "@/components/shell/page";
 import { RoleBadge } from "@/components/ui/role-badge";
 import { db } from "@/lib/db";
@@ -19,6 +19,7 @@ export default async function ProfilePage() {
           <section aria-labelledby="tema" className="card"><h2 id="tema" className="mb-4 text-xl">Utseende</h2><ThemeChoice /></section>
           <section aria-labelledby="epost" className="card"><h2 id="epost" className="mb-4 text-xl">E-post</h2><EmailForm key={me.email} email={me.email} /></section>
           <section aria-labelledby="losen" className="card"><h2 id="losen" className="mb-4 text-xl">Lösenord</h2><PasswordForm hasPassword={Boolean(credential)} /></section>
+          <section aria-labelledby="bort" className="card"><h2 id="bort" className="mb-2 text-xl">Ta bort konto</h2><p className="mb-4 text-muted">Raderar ditt konto och allt du har sparat i Economy.</p><DeleteAccount username={me.username} hasPassword={Boolean(credential)} /></section>
         </div>
       </div>
     </>

@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/db";
+import { shortNames } from "@/lib/names";
 
 export const publicUser = { id: true, name: true, username: true, image: true } as const;
 export type PublicUser = { id: string; name: string; username: string; image: string | null };
@@ -59,4 +60,27 @@ export async function resolveOwner(me: PublicUser & { payday: number }, van: str
     db.share.findUnique({ where: { ownerId_viewerId: { ownerId: owner.id, viewerId: me.id } } }),
   ]);
   return friends && share?.[what] ? { owner, readOnly: true } : null;
+}
+
+export type Owner = PublicUser & { payday: number };
+export type BudgetView = {
+  kind: "mine" | "friend" | "together";
+  /** Jag först när budgetarna visas ihop */
+  people: (Owner & { short: string })[];
+  readOnly: boolean;
+  /** Följer med i länkarna */
+  extra: { van?: string; ihop?: string };
+};
+
+/** Vilken budget ska visas? ?van= visar en väns, ?ihop= lägger ihop den med min. Båda går genom resolveOwner. */
+export async function resolveBudget(me: Owner, params: Record<string, string | string[] | undefined>): Promise<BudgetView | null> {
+  const together = Boolean(params.ihop);
+  const access = await resolveOwner(me, together ? params.ihop : params.van, "budget");
+  if (!access) return null;
+  const mine = { id: me.id, name: me.name, username: me.username, image: me.image, payday: me.payday };
+  const named = (people: Owner[]) => { const short = shortNames(people); return people.map((p, i) => ({ ...p, short: short[i] })); };
+  const { owner } = access;
+  if (!access.readOnly) return { kind: "mine", people: named([mine]), readOnly: false, extra: {} };
+  if (together) return { kind: "together", people: named([mine, owner]), readOnly: true, extra: { ihop: owner.username } };
+  return { kind: "friend", people: named([owner]), readOnly: true, extra: { van: owner.username } };
 }

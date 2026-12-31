@@ -46,7 +46,7 @@ export default function PrivacyPage() {
 
         <Part title="Vem som kan se dem">
           <ul>
-            <li><strong>Dina vänner</strong> ser namn, användarnamn och profilbild. Budget och kalender ser de bara om du själv väljer att dela dem, och du kan sluta dela när du vill.</li>
+            <li><strong>Dina vänner</strong> ser namn, användarnamn och profilbild. Budget och kalender ser de bara om du själv väljer att dela dem, och du kan sluta dela när du vill. Den du delar budgeten med kan också se den ihopräknad med sin egen.</li>
             <li><strong>Den som sköter Economy</strong> kan se och ändra kontouppgifter och har teknisk åtkomst till databasen, men läser inte din ekonomi eller dina meddelanden utan att du bett om hjälp.</li>
             <li><strong>Våra leverantörer</strong> behandlar uppgifterna åt oss: Vercel kör sidan och Neon lagrar databasen, båda på servrar i Frankfurt. Google skickar våra mejl. Företagen är amerikanska, så uppgifter kan i vissa fall behandlas utanför EU.</li>
           </ul>
@@ -57,11 +57,11 @@ export default function PrivacyPage() {
         </Part>
 
         <Part title="Så länge sparar vi dem">
-          <p>Uppgifterna finns kvar så länge du har ett konto. När kontot tas bort raderas allt som hör till det, även chattmeddelanden du skickat och fått. Uppgifterna kan finnas kvar en kort tid i databasens säkerhetskopior.</p>
+          <p>Uppgifterna finns kvar så länge du har ett konto. Du kan när som helst ta bort det under Min profil. Då raderas allt som hör till det, även chattmeddelanden du skickat och fått. Uppgifterna kan finnas kvar en kort tid i databasens säkerhetskopior.</p>
         </Part>
 
         <Part title="Dina rättigheter och kontakt">
-          <p>Du kan rätta det mesta själv i appen. Du har också rätt att få veta vilka uppgifter vi har om dig, få ut en kopia, få fel rättade, invända mot hur uppgifterna används och få kontot borttaget. {contact}</p>
+          <p>Du kan rätta det mesta själv i appen. Du har också rätt att få veta vilka uppgifter vi har om dig, få ut en kopia, få fel rättade och invända mot hur uppgifterna används. {contact}</p>
           <p>Är du inte nöjd med hur vi hanterar dina uppgifter kan du klaga hos <a href="https://www.imy.se" className={link}>Integritetsskyddsmyndigheten</a>.</p>
         </Part>
       </main>

@@ -1,35 +1,40 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PeriodNav } from "@/components/budget/period-nav";
-import { FriendBanner, NotShared, PageHeader } from "@/components/shell/page";
+import { WhoseBudget } from "@/components/budget/whose";
+import { NotShared, PageHeader } from "@/components/shell/page";
 import { CategoryChart, InOutChart, SavingsChart, type StatMonth } from "@/components/stats/charts";
 import { buttonClass } from "@/components/ui/button";
 import { toRows } from "@/lib/budget";
 import { categoryName, EXPENSE_CATEGORIES } from "@/lib/categories";
 import { formatRounded } from "@/lib/money";
 import { label, MONTHS, periodFrom, periodHref, today } from "@/lib/period";
-import { getYear } from "@/server/budget";
+import { getViewYear } from "@/server/budget";
 import { getLoans } from "@/server/loans";
-import { resolveOwner } from "@/server/friends";
+import { resolveBudget } from "@/server/friends";
 import { requireUser } from "@/server/session";
 
 export const metadata: Metadata = { title: "Statistik" };
 
 export default async function StatsPage({ searchParams }: PageProps<"/statistik">) {
   const [me, params] = await Promise.all([requireUser(), searchParams]);
-  const access = await resolveOwner(me, params.van, "budget");
-  if (!access) return <NotShared />;
-  const { owner, readOnly } = access;
+  const view = await resolveBudget(me, params);
+  if (!view) return <NotShared />;
+  const { readOnly, extra } = view;
+  const together = view.kind === "together";
   const now = today();
   const { year } = periodFrom(params, now);
-  const van = readOnly ? owner.username : undefined;
-  const [months, before, loans] = await Promise.all([getYear(owner.id, year), getYear(owner.id, year - 1), getLoans(owner.id, year)]);
+  const [{ months }, { months: before }, loans] = await Promise.all([
+    getViewYear(view, year),
+    getViewYear(view, year - 1),
+    Promise.all(view.people.map(async (p) => (await getLoans(p.id, year)).map((l) => ({ ...l, who: p.short })))).then((l) => l.flat().sort((a, b) => b.debt - a.debt)),
+  ]);
 
   const sum = (list: typeof months, f: (m: (typeof months)[number]) => number) => list.reduce((n, m) => n + f(m), 0);
   const income = sum(months, (m) => m.income);
   const spent = sum(months, (m) => m.spent);
-  const tax = sum(months, (m) => (m.salary?.tax ?? 0) * 100);
-  const gross = sum(months, (m) => (m.salary?.gross ?? 0) * 100);
+  const tax = sum(months, (m) => m.tax);
+  const gross = sum(months, (m) => m.gross);
   const left = income - spent;
   const spentBefore = sum(before, (m) => m.spent);
   const filled = months.filter((m) => m.income || m.spent);
@@ -48,8 +53,8 @@ export default async function StatsPage({ searchParams }: PageProps<"/statistik"
 
   return (
     <>
-      {readOnly && <FriendBanner owner={owner} back={periodHref("/statistik", { year })} />}
-      <PageHeader title={`Statistik ${year}`}><PeriodNav base="/statistik" period={{ year, month: now.month }} now={now} months={false} extra={{ van }} /></PageHeader>
+      <WhoseBudget meId={me.id} view={view} base="/statistik" period={{ year }} />
+      <PageHeader title={`Statistik ${year}`}><PeriodNav base="/statistik" period={{ year, month: now.month }} now={now} months={false} extra={extra} /></PageHeader>
       {!filled.length ? (
         <div className="card max-w-xl"><h2 className="text-xl">Inget att visa för {year}</h2><p className="mt-2 mb-5 text-muted">Diagrammen fylls i när det finns inkomster eller utgifter i budgeten.</p>{!readOnly && <Link href={periodHref("/budget", { year, month: now.month })} className={buttonClass()}>Öppna budgeten</Link>}</div>
       ) : (
@@ -62,13 +67,13 @@ export default async function StatsPage({ searchParams }: PageProps<"/statistik"
             <section aria-labelledby="s2" className="card min-w-0"><h2 id="s2" className="mb-4 text-xl">Vart pengarna går</h2><CategoryChart data={data} /></section>
           </div>
           <div className="grid items-start gap-5 lg:grid-cols-[7fr_5fr]">
-            <section aria-labelledby="s3" className="card min-w-0"><h2 id="s3" className="text-xl">Så växer det som blir över</h2><p className="mb-4 text-muted">Om du sparar allt som är kvar varje månad.</p><SavingsChart data={data} /></section>
+            <section aria-labelledby="s3" className="card min-w-0"><h2 id="s3" className="text-xl">Så växer det som blir över</h2><p className="mb-4 text-muted">Om {together ? "ni" : "du"} sparar allt som är kvar varje månad.</p><SavingsChart data={data} /></section>
             <section aria-labelledby="s4" className="card">
               <h2 id="s4" className="mb-3 text-xl">Största utgifterna</h2>
               <ol className="grid gap-3">
                 {biggest.map((b) => (
                   <li key={b.seriesId}>
-                    <div className="flex justify-between gap-3"><span className="truncate font-medium">{b.name}</span><span className="num font-semibold">{formatRounded(b.total)}</span></div>
+                    <div className="flex justify-between gap-3"><span className="truncate font-medium">{b.name}{b.who && <span className="font-normal text-muted"> · {b.who}</span>}</span><span className="num font-semibold">{formatRounded(b.total)}</span></div>
                     <div className="mt-1 h-2 rounded-full bg-sunken"><div className="h-full rounded-full" title={categoryName(b.category)} style={{ width: `${(b.total / biggest[0].total) * 100}%`, background: `var(--cat-${b.category})` }} /></div>
                   </li>
                 ))}
@@ -77,11 +82,11 @@ export default async function StatsPage({ searchParams }: PageProps<"/statistik"
           </div>
           {loans.length > 0 && (
             <section aria-labelledby="s5" className="card">
-              <h2 id="s5" className="mb-2 text-xl">Dina lån</h2>
+              <h2 id="s5" className="mb-2 text-xl">{readOnly ? "Lån" : "Dina lån"}</h2>
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead className="text-sm text-muted"><tr><th className="py-2 pr-4 font-medium">Långivare</th><th className="px-4 text-right font-medium">Skuld efter {year}</th><th className="px-4 text-right font-medium">Ränta {year}</th><th className="pl-4 text-right font-medium">Färdigbetalt</th></tr></thead>
-                  <tbody className="divide-y">{loans.map((l) => <tr key={l.id}><th scope="row" className="py-3 pr-4 font-medium">{l.name}</th><td className="num px-4 text-right font-semibold">{formatRounded(l.debt)}</td><td className="num px-4 text-right">{formatRounded(l.interest)}</td><td className="pl-4 text-right whitespace-nowrap">{l.done ? label(l.done).toLowerCase() : "Efter 2045"}</td></tr>)}</tbody>
+                  <tbody className="divide-y">{loans.map((l) => <tr key={l.id}><th scope="row" className="py-3 pr-4 font-medium">{l.name}{together && <span className="font-normal text-muted"> · {l.who}</span>}</th><td className="num px-4 text-right font-semibold">{formatRounded(l.debt)}</td><td className="num px-4 text-right">{formatRounded(l.interest)}</td><td className="pl-4 text-right whitespace-nowrap">{l.done ? label(l.done).toLowerCase() : "Efter 2045"}</td></tr>)}</tbody>
                   {loans.length > 1 && <tfoot className="border-t font-semibold"><tr><th scope="row" className="py-3 pr-4">Totalt</th><td className="num px-4 text-right">{formatRounded(loans.reduce((n, l) => n + l.debt, 0))}</td><td className="num px-4 text-right">{formatRounded(loans.reduce((n, l) => n + l.interest, 0))}</td><td /></tr></tfoot>}
                 </table>
               </div>

@@ -116,6 +116,7 @@ export function ItemList({ items, readOnly }: { items: Item[]; readOnly: boolean
               <span className="min-w-0 flex-1 text-left">
                 <span className={cn("block truncate font-medium", paid && "text-muted")}>{item.name}</span>
                 <span className="flex items-center gap-1.5 text-sm text-muted">
+                  {item.who && <span className="shrink-0">{item.who}{(expense || item.dueDay) && " ·"}</span>}
                   {expense && <><span className="size-2 shrink-0 rounded-full" style={{ background: categoryColor(item.category) }} /><span className="truncate">{categoryName(item.category)}</span></>}
                   {item.dueDay && <span className="shrink-0">{expense && "· "}<span className={expense ? "hidden sm:inline" : undefined}>{expense ? "förfaller" : "kommer in"} </span>{clampDay(item, item.dueDay)}/{item.month}</span>}
                 </span>
@@ -137,7 +138,7 @@ export function ItemList({ items, readOnly }: { items: Item[]; readOnly: boolean
                   <span className={cn("grid size-6 place-items-center rounded-lg border-2 transition", paid ? "border-pos bg-pos text-surface" : "border-muted/60")}>{paid && <Check className="size-4" strokeWidth={3} />}</span>
                 </button>
               ))}
-              {readOnly ? <div className="flex min-h-14 flex-1 items-center gap-3 py-2">{body}</div> : (
+              {readOnly ? <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2">{body}</div> : (
                 <button type="button" aria-label={`Ändra ${item.name}, ${formatKr(item.amount)}`} onClick={() => setEditing(item)} className={cn("-mr-2 flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl py-2 pr-2 hover:bg-sunken", expense ? "pl-1" : "-ml-2 pl-2")}>{body}</button>
               )}
             </li>

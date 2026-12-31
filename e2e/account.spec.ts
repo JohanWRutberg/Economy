@@ -88,9 +88,20 @@ test("admin ändrar roll, spärrar och tar bort. Vanliga användare kommer inte 
   await expect(user.page).toHaveURL(/oversikt/);
 
   const { page } = admin;
+  // Admin ser inte andras ekonomi, och kan inte ta över ett konto genom att byta adressen.
+  for (const path of ["/budget?van=", "/budget?ihop=", "/statistik?van=", "/statistik?ihop=", "/kalender?van="]) {
+    await page.goto(path + user.username);
+    await expect(page.getByRole("heading", { name: "Det här delas inte med dig" })).toBeVisible();
+  }
+  await page.goto("/profil");
+  await page.getByRole("button", { name: "Ta bort mitt konto" }).click();
+  await page.getByLabel("Skriv ditt lösenord").fill(PASSWORD);
+  await page.getByRole("button", { name: "Ta bort för alltid" }).click();
+  await expect(page.getByRole("dialog").getByText("Du är den enda admin")).toBeVisible();
   await page.goto("/admin");
   const open = async () => { await page.getByLabel("Sök användare").fill(user.email); await page.getByRole("button", { name: /^Ändra / }).click(); };
   await open();
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "E-post" })).toHaveCount(0);
   await page.getByText("Admin", { exact: true }).last().click();
   await page.getByRole("button", { name: "Spara", exact: true }).click();
   await expect(page.getByText("Användaren är sparad.")).toBeVisible();
@@ -117,4 +128,19 @@ test("integritetspolicyn går att läsa utan att logga in", async ({ page }) => 
   await page.getByRole("link", { name: "Integritetspolicy" }).click();
   await expect(page.getByRole("heading", { name: "Integritetspolicy" })).toBeVisible();
   await expect(page).toHaveURL(/\/integritet$/);
+});
+
+test("ta bort sitt eget konto", async ({ browser }) => {
+  const { page, email } = await signUp(browser, "Greta");
+  await page.getByRole("button", { name: "Ta bort mitt konto" }).click();
+  await page.getByLabel("Skriv ditt lösenord").fill("fel-losenord-helt");
+  await page.getByRole("button", { name: "Ta bort för alltid" }).click();
+  await expect(page.getByRole("dialog").getByText("Lösenordet stämmer inte.")).toBeVisible();
+  await page.getByLabel("Skriv ditt lösenord").fill(PASSWORD);
+  await page.getByRole("button", { name: "Ta bort för alltid" }).click();
+  await expect(page.getByText("Ditt konto och allt som hörde till det är borttaget.")).toBeVisible();
+  await page.goto("/oversikt");
+  await expect(page).toHaveURL(/logga-in/);
+  await signIn(page, email, PASSWORD);
+  await expect(page.getByRole("alert").filter({ hasText: /./ })).toBeVisible();
 });

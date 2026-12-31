@@ -8,7 +8,7 @@ import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { db } from "@/lib/db";
 import { formatKr, formatRounded } from "@/lib/money";
-import { clampDay, isoDate, MONTHS_SHORT, payDate, periodHref, shift, today } from "@/lib/period";
+import { clampDay, isoDate, MONTHS, MONTHS_SHORT, payDate, periodHref, shift, today } from "@/lib/period";
 import { getYear } from "@/server/budget";
 import { getFriends } from "@/server/friends";
 import { requireUser } from "@/server/session";
@@ -25,7 +25,8 @@ export default async function OverviewPage() {
   ]);
   const m = months[now.month - 1];
   const bills = m.expenses.filter((e) => !e.paid).sort((a, b) => (a.dueDay ?? 99) - (b.dueDay ?? 99));
-  const sharing = friends.filter((f) => f.received.budget);
+  // received.budget är bara sant när vi är vänner och vännen har slagit på delning.
+  const sharing = await Promise.all(friends.filter((f) => f.received.budget).map(async (f) => ({ ...f, together: m.left + (await getYear(f.id, now.year))[now.month - 1].left })));
   const steps = [
     { done: Boolean(m.salary), title: "Lägg in din lön", text: "Bruttolön och kommun, så räknar vi ut nettot." },
     { done: m.expenses.length > 0, title: "Lägg till dina utgifter", text: "Hyra, lån och abonnemang. Låt dem upprepas." },
@@ -103,7 +104,15 @@ export default async function OverviewPage() {
           {sharing.length > 0 && (
             <section aria-labelledby="delat" className="card">
               <h2 id="delat" className="text-xl">Delas med dig</h2>
-              <ul className="mt-3 flex flex-wrap gap-2">{sharing.map((f) => <li key={f.id}><Link href={periodHref("/budget", {}, { van: f.username })} className="flex min-h-12 items-center gap-2.5 rounded-full border py-1 pr-4 pl-1.5 font-medium hover:border-brand"><Avatar user={f} className="size-9" />{f.name}</Link></li>)}</ul>
+              <ul className="mt-2 divide-y">
+                {sharing.map((f) => (
+                  <li key={f.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+                    <Avatar user={f} />
+                    <div className="min-w-0 flex-1 basis-40"><Link href={periodHref("/budget", {}, { van: f.username })} className="block truncate font-semibold hover:underline">{f.name}</Link><p className="text-sm text-muted">{f.together < 0 ? "Saknas ihop" : "Kvar ihop"} i {MONTHS[now.month - 1].toLowerCase()}: <span className={cn("num font-semibold", f.together < 0 ? "text-neg" : "text-ink")}>{formatRounded(f.together)}</span></p></div>
+                    <Link href={periodHref("/budget", {}, { ihop: f.username })} className={buttonClass("soft", "min-h-10 px-4")}>Tillsammans</Link>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
         </div>
