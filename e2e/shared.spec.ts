@@ -162,4 +162,6 @@ test("ihop: bruttolönen visas per person och tillsammans", async ({ browser }) 
   await anna.page.goto(`${JAN}&ihop=${bo.username}`);
   await expect(row(anna.page, "Nettolön")).toHaveCount(2);
   await expect(anna.page.getByText(/Bruttolön ihop: 54\s100 kr/)).toBeVisible();
+  await expect(anna.page.getByRole("row", { name: /^Bertil/ })).toContainText(/24\s100 brutto/);
+  await expect(anna.page.getByRole("row", { name: /^Ihop/ })).toContainText(/54\s100 brutto/);
 });

@@ -1,11 +1,14 @@
 import type { MonthSummary } from "@/lib/budget";
 import { cn } from "@/lib/cn";
-import { formatKr, formatRounded } from "@/lib/money";
+import { formatKr, formatNumber, formatRounded } from "@/lib/money";
 import { owedTo } from "@/lib/split";
 import { ItemList } from "./items";
 import { BudgetNote } from "./note";
 
 type Person = { id: string; who: string; month: MonthSummary };
+
+/** Det som kommer in, med bruttolönen i smått under. */
+const Income = ({ month: m }: { month: MonthSummary }) => <>{formatRounded(m.income)}{m.gross > 0 && <span className="block text-sm font-normal text-muted">{formatNumber(m.gross)} brutto</span>}</>;
 
 /** En månad för två: helheten först, sedan vem som står för vad. */
 export function TogetherMonth({ month: m, people }: { month: MonthSummary; people: Person[] }) {
@@ -25,9 +28,9 @@ export function TogetherMonth({ month: m, people }: { month: MonthSummary; peopl
         <table className="mt-2 w-full text-left">
           <thead className="text-sm text-muted"><tr><th className="py-2 font-medium"><span className="sr-only">Person</span></th><th className="pl-3 text-right font-medium sm:pl-6">In</th><th className="pl-3 text-right font-medium sm:pl-6">Ut</th><th className="pl-3 text-right font-medium sm:pl-6">Kvar</th></tr></thead>
           <tbody className="divide-y">
-            {people.map((p) => <tr key={p.who}><th scope="row" className="max-w-24 truncate py-3 font-medium sm:max-w-none">{p.who}</th><td className={num}>{formatRounded(p.month.income)}</td><td className={num}>{formatRounded(p.month.spent)}</td><td className={cn(num, "font-semibold", p.month.left < 0 && "text-neg")}>{formatRounded(p.month.left)}</td></tr>)}
+            {people.map((p) => <tr key={p.who} className="align-baseline"><th scope="row" className="max-w-24 truncate py-3 font-medium sm:max-w-none">{p.who}</th><td className={num}><Income month={p.month} /></td><td className={num}>{formatRounded(p.month.spent)}</td><td className={cn(num, "font-semibold", p.month.left < 0 && "text-neg")}>{formatRounded(p.month.left)}</td></tr>)}
           </tbody>
-          <tfoot className="border-t-2 font-semibold"><tr><th scope="row" className="py-3">Ihop</th><td className={num}>{formatRounded(m.income)}</td><td className={num}>{formatRounded(m.spent)}</td><td className={cn(num, m.left < 0 ? "text-neg" : "text-pos")}>{formatRounded(m.left)}</td></tr></tfoot>
+          <tfoot className="border-t-2 font-semibold"><tr className="align-baseline"><th scope="row" className="py-3">Ihop</th><td className={num}><Income month={m} /></td><td className={num}>{formatRounded(m.spent)}</td><td className={cn(num, m.left < 0 ? "text-neg" : "text-pos")}>{formatRounded(m.left)}</td></tr></tfoot>
         </table>
         {shared ? (
           <div className="mt-3 rounded-2xl bg-sunken p-4">
