@@ -11,6 +11,7 @@ import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { SelectField, TextField } from "../ui/form";
 import { useAction } from "../use-action";
+import { type Partner, ShareLoan } from "./share";
 
 type Values = { name: string; debt: string; rate: string; fee: string; dueDay: string; mode: "ANNUITY" | "STRAIGHT" | "FIXED"; months: string; payment: string };
 const blank: Values = { name: "", debt: "", rate: "", fee: "", dueDay: "", mode: "ANNUITY", months: "", payment: "" };
@@ -79,7 +80,7 @@ export function LoanForm({ period, itemId, initial, submit, onDone }: { period: 
 }
 
 /** Det man ser när man öppnar ett lån i listan. */
-export function EditLoan({ item, onDone }: { item: Item; onDone: () => void }) {
+export function EditLoan({ item, partners, onDone }: { item: Item; partners: Partner[]; onDone: () => void }) {
   const [pending, run] = useAction();
   const [terms, setTerms] = useState<LoanTerms | null>(null);
   const [extra, setExtra] = useState("");
@@ -122,6 +123,7 @@ export function EditLoan({ item, onDone }: { item: Item; onDone: () => void }) {
           }} />
         </div>
       </details>
+      <ShareLoan item={item} partners={partners} onDone={onDone} />
       <div className="border-t pt-4"><Button variant="danger" disabled={pending} onClick={() => run(() => deleteItem({ id: item.id, scope: "forward" }), { done: `${item.name} är borttaget.`, onOk: onDone })}><Trash2 />Ta bort lånet från {month}</Button></div>
     </div>
   );

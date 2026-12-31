@@ -46,6 +46,9 @@ export const getFriends = cache(async (userId: string) => {
   };
 });
 
+/** De som jag delar budget med åt båda hållen. Bara med dem går det att dela utgifter. */
+export const getHousehold = async (userId: string) => (await getFriends(userId)).friends.filter((f) => f.given.budget && f.received.budget);
+
 /**
  * Vems uppgifter ska visas? Utan ?van= är det mina egna. Med en vän krävs både
  * accepterad vänskap och att vännen har slagit på delning. Annars null.
@@ -68,6 +71,7 @@ export type BudgetView = {
   /** Jag först när budgetarna visas ihop */
   people: (Owner & { short: string })[];
   readOnly: boolean;
+  viewerId: string;
   /** Följer med i länkarna */
   extra: { van?: string; ihop?: string };
 };
@@ -80,7 +84,7 @@ export async function resolveBudget(me: Owner, params: Record<string, string | s
   const mine = { id: me.id, name: me.name, username: me.username, image: me.image, payday: me.payday };
   const named = (people: Owner[]) => { const short = shortNames(people); return people.map((p, i) => ({ ...p, short: short[i] })); };
   const { owner } = access;
-  if (!access.readOnly) return { kind: "mine", people: named([mine]), readOnly: false, extra: {} };
-  if (together) return { kind: "together", people: named([mine, owner]), readOnly: true, extra: { ihop: owner.username } };
-  return { kind: "friend", people: named([owner]), readOnly: true, extra: { van: owner.username } };
+  if (!access.readOnly) return { kind: "mine", viewerId: me.id, people: named([mine]), readOnly: false, extra: {} };
+  if (together) return { kind: "together", viewerId: me.id, people: named([mine, owner]), readOnly: true, extra: { ihop: owner.username } };
+  return { kind: "friend", viewerId: me.id, people: named([owner]), readOnly: true, extra: { van: owner.username } };
 }

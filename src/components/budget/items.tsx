@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import type { Item } from "@/lib/budget";
 import { categoryColor, categoryName, EXPENSE_CATEGORIES, guessCategory, INCOME_CATEGORY } from "@/lib/categories";
 import { cn } from "@/lib/cn";
-import { formatKr, formatNumber } from "@/lib/money";
+import { formatKr, formatNumber, parseKr } from "@/lib/money";
 import { clampDay, MONTHS, type Period } from "@/lib/period";
 import { copyPreviousMonth, createItem, deleteItem, setPaid, updateItem } from "@/server/budget-actions";
 import { Button } from "../ui/button";
@@ -12,6 +12,7 @@ import { Dialog } from "../ui/dialog";
 import { Segmented, SelectField, TextField } from "../ui/form";
 import { useAction } from "../use-action";
 import { EditLoan, LoanForm } from "./loan";
+import { noShare, type Partner, ReceivedItem, ShareFields, shareInput, shareOf, whole } from "./share";
 
 type Kind = Item["kind"];
 
@@ -31,7 +32,7 @@ function DaySelect({ value, onChange, label }: { value: string; onChange: (v: st
   );
 }
 
-export function AddItem({ kind, period }: { kind: Kind; period: Period }) {
+export function AddItem({ kind, period, partners = [] }: { kind: Kind; period: Period; partners?: Partner[] }) {
   const income = kind === "INCOME";
   const [pending, run] = useAction();
   const [open, setOpen] = useState(false);
@@ -39,6 +40,7 @@ export function AddItem({ kind, period }: { kind: Kind; period: Period }) {
   const empty = { name: "", amount: "", category: income ? INCOME_CATEGORY : "ovrigt", dueDay: "", repeat: "once" };
   const [f, setF] = useState(empty);
   const [chosen, setChosen] = useState(false);
+  const [share, setShare] = useState(noShare);
   const nameInput = useRef<HTMLFormElement>(null);
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
 
@@ -46,10 +48,10 @@ export function AddItem({ kind, period }: { kind: Kind; period: Period }) {
   return (
     <form ref={nameInput} noValidate aria-label={income ? "Ny inkomst" : "Ny utgift"} className="grid w-full gap-4 rounded-2xl bg-sunken p-4" onSubmit={(e) => {
       e.preventDefault();
-      run(() => createItem({ ...f, kind, ...period, dueDay: f.dueDay ? Number(f.dueDay) : null }), {
+      run(() => createItem({ ...f, ...shareInput(share), kind, ...period, dueDay: f.dueDay ? Number(f.dueDay) : null }), {
         done: `${f.name.trim()} är tillagd.`,
         onError: (r) => setErrors(r.fields ?? {}),
-        onOk: () => { setErrors({}); setF({ ...empty, repeat: f.repeat }); setChosen(false); nameInput.current?.querySelector("input")?.focus(); },
+        onOk: () => { setErrors({}); setF({ ...empty, repeat: f.repeat }); setChosen(false); setShare(noShare); nameInput.current?.querySelector("input")?.focus(); },
       });
     }}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -64,6 +66,7 @@ export function AddItem({ kind, period }: { kind: Kind; period: Period }) {
           <option value="24">Varje månad i två år</option>
         </SelectField>
       </div>
+      {!income && <ShareFields partners={partners} value={share} onChange={setShare} amount={parseKr(f.amount)} error={errors.ownerPercent} />}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending}>{pending ? "Lägger till …" : "Lägg till"}</Button>
         <Button variant="ghost" onClick={() => setOpen(false)}>Klar</Button>
@@ -72,25 +75,27 @@ export function AddItem({ kind, period }: { kind: Kind; period: Period }) {
   );
 }
 
-function EditItem({ item, onDone }: { item: Item; onDone: () => void }) {
+function EditItem({ item, partners, onDone }: { item: Item; partners: Partner[]; onDone: () => void }) {
   const income = item.kind === "INCOME";
   const [pending, run] = useAction();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [f, setF] = useState({ name: item.name, amount: formatNumber(item.amount), category: item.category, dueDay: item.dueDay ? String(item.dueDay) : "" });
   const [scope, setScope] = useState<"one" | "forward">("one");
   const [asLoan, setAsLoan] = useState(false);
+  const [share, setShare] = useState(shareOf(item));
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
   if (asLoan) return <LoanForm period={item} itemId={item.id} submit="Gör om till lån" onDone={onDone} initial={{ name: f.name, dueDay: f.dueDay, mode: "FIXED", payment: f.amount }} />;
   return (
     <form noValidate className="grid gap-5" onSubmit={(e) => {
       e.preventDefault();
-      run(() => updateItem({ ...f, id: item.id, scope, dueDay: f.dueDay ? Number(f.dueDay) : null }), { done: "Ändringen är sparad.", onOk: onDone, onError: (r) => setErrors(r.fields ?? {}) });
+      run(() => updateItem({ ...f, ...shareInput(share), id: item.id, scope, dueDay: f.dueDay ? Number(f.dueDay) : null }), { done: "Ändringen är sparad.", onOk: onDone, onError: (r) => setErrors(r.fields ?? {}) });
     }}>
       <TextField label="Namn" autoComplete="off" value={f.name} error={errors.name} onChange={(e) => set({ name: e.target.value })} />
       <TextField label="Belopp" inputMode="decimal" autoComplete="off" value={f.amount} error={errors.amount} onChange={(e) => set({ amount: e.target.value })} />
       {!income && <CategorySelect value={f.category} onChange={(category) => set({ category })} />}
       {f.category === "lan" && <button type="button" onClick={() => setAsLoan(true)} className="min-h-8 justify-self-start font-semibold text-brand underline underline-offset-4">Räkna med ränta och amortering</button>}
       <DaySelect label={income ? "Kommer in" : "Förfaller"} value={f.dueDay} onChange={(dueDay) => set({ dueDay })} />
+      {!income && <ShareFields partners={partners} value={share} onChange={setShare} amount={parseKr(f.amount)} error={errors.ownerPercent} />}
       <Segmented legend="Gäller för" value={scope} onChange={setScope} options={[{ value: "one", label: MONTHS[item.month - 1] }, { value: "forward", label: `${MONTHS[item.month - 1]} och framåt` }]} />
       <div className="flex flex-wrap justify-between gap-2">
         <Button type="submit" disabled={pending}>Spara</Button>
@@ -100,7 +105,7 @@ function EditItem({ item, onDone }: { item: Item; onDone: () => void }) {
   );
 }
 
-export function ItemList({ items, readOnly }: { items: Item[]; readOnly: boolean }) {
+export function ItemList({ items, readOnly, partners = [] }: { items: Item[]; readOnly: boolean; partners?: Partner[] }) {
   const [editing, setEditing] = useState<Item | null>(null);
   const [pending, run] = useAction();
   const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
@@ -111,6 +116,7 @@ export function ItemList({ items, readOnly }: { items: Item[]; readOnly: boolean
         {sorted.map((item) => {
           const expense = item.kind === "EXPENSE";
           const paid = optimistic[item.id] ?? item.paid;
+          const received = item.shared?.mine === false;
           const body = (
             <>
               <span className="min-w-0 flex-1 text-left">
@@ -120,14 +126,15 @@ export function ItemList({ items, readOnly }: { items: Item[]; readOnly: boolean
                   {expense && <><span className="size-2 shrink-0 rounded-full" style={{ background: categoryColor(item.category) }} /><span className="truncate">{categoryName(item.category)}</span></>}
                   {item.dueDay && <span className="shrink-0">{expense && "· "}<span className={expense ? "hidden sm:inline" : undefined}>{expense ? "förfaller" : "kommer in"} </span>{clampDay(item, item.dueDay)}/{item.month}</span>}
                 </span>
+                {item.shared && <span className="block text-sm text-muted">{received ? `Delas av ${item.shared.partner}` : `Delas med ${item.shared.partner}`}, hela summan är <span className="num">{formatKr(item.shared.full)}</span></span>}
               </span>
               <span className={cn("num font-semibold", paid && "text-muted")}>{formatKr(item.amount)}</span>
             </>
           );
           return (
             <li key={item.id} className="flex items-center gap-1">
-              {expense && (readOnly ? (
-                <span className="grid size-9 place-items-center text-pos" aria-label={paid ? "Betald" : "Inte betald"} role="img">{paid && <Check className="size-5" />}</span>
+              {expense && (readOnly || received ? (
+                <span className={cn("grid shrink-0 place-items-center text-pos", readOnly ? "size-9" : "size-11")} aria-label={paid ? "Betald" : "Inte betald"} role="img">{paid && <Check className="size-5" />}</span>
               ) : (
                 <button type="button" role="checkbox" aria-checked={paid} aria-label={`${item.name} är betald`} title={paid ? "Betald" : "Markera som betald"} disabled={pending}
                   onClick={() => {
@@ -139,14 +146,16 @@ export function ItemList({ items, readOnly }: { items: Item[]; readOnly: boolean
                 </button>
               ))}
               {readOnly ? <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2">{body}</div> : (
-                <button type="button" aria-label={`Ändra ${item.name}, ${formatKr(item.amount)}`} onClick={() => setEditing(item)} className={cn("-mr-2 flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl py-2 pr-2 hover:bg-sunken", expense ? "pl-1" : "-ml-2 pl-2")}>{body}</button>
+                <button type="button" aria-label={`${received ? "Visa" : "Ändra"} ${item.name}, ${formatKr(item.amount)}`} onClick={() => setEditing(received ? item : whole(item))} className={cn("-mr-2 flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl py-2 pr-2 hover:bg-sunken", expense ? "pl-1" : "-ml-2 pl-2")}>{body}</button>
               )}
             </li>
           );
         })}
       </ul>
-      <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing?.loanId ? editing.name : `Ändra ${editing?.name ?? ""}`}>
-        {editing && (editing.loanId ? <EditLoan item={editing} onDone={() => setEditing(null)} /> : <EditItem item={editing} onDone={() => setEditing(null)} />)}
+      <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing?.loanId || editing?.shared?.mine === false ? editing.name : `Ändra ${editing?.name ?? ""}`}>
+        {editing && (editing.shared?.mine === false ? <ReceivedItem item={editing} onDone={() => setEditing(null)} />
+          : editing.loanId ? <EditLoan item={editing} partners={partners} onDone={() => setEditing(null)} />
+            : <EditItem item={editing} partners={partners} onDone={() => setEditing(null)} />)}
       </Dialog>
     </>
   );

@@ -46,7 +46,7 @@ export default function PrivacyPage() {
 
         <Part title="Vem som kan se dem">
           <ul>
-            <li><strong>Dina vänner</strong> ser namn, användarnamn och profilbild. Budget och kalender ser de bara om du själv väljer att dela dem, och du kan sluta dela när du vill. Den du delar budgeten med kan också se den ihopräknad med sin egen.</li>
+            <li><strong>Dina vänner</strong> ser namn, användarnamn och profilbild. Budget och kalender ser de bara om du själv väljer att dela dem, och du kan sluta dela när du vill. Den du delar budgeten med kan också se den ihopräknad med sin egen. Delar du en utgift med någon syns den också i den personens budget.</li>
             <li><strong>Den som sköter Economy</strong> kan se och ändra kontouppgifter och har teknisk åtkomst till databasen, men läser inte din ekonomi eller dina meddelanden utan att du bett om hjälp.</li>
             <li><strong>Våra leverantörer</strong> behandlar uppgifterna åt oss: Vercel kör sidan och Neon lagrar databasen, båda på servrar i Frankfurt. Google skickar våra mejl. Företagen är amerikanska, så uppgifter kan i vissa fall behandlas utanför EU.</li>
           </ul>

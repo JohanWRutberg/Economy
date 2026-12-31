@@ -25,7 +25,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/kalende
       orderBy: [{ date: "asc" }, { time: { sort: "asc", nulls: "first" } }],
     }),
     // Räkningar och lön hör till budgeten och visas bara om även den är delad.
-    budgetAccess ? getYear(owner.id, period.year) : null,
+    budgetAccess ? getYear(owner.id, period.year, me.id) : null,
   ]);
   const m = months?.[period.month - 1];
   const bills = m ? [...m.incomes, ...m.expenses].filter((i) => i.dueDay) : [];

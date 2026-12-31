@@ -30,9 +30,15 @@ const itemFields = {
   dueDay: z.int().min(1).max(31).nullable(),
 };
 const scope = z.enum(["one", "forward"]);
+const sharing = {
+  sharedWithId: id.nullable(),
+  split: z.enum(["EQUAL", "INCOME", "CUSTOM"]),
+  ownerPercent: z.int("Skriv en andel mellan 1 och 99 procent.").min(1, "Skriv en andel mellan 1 och 99 procent.").max(99, "Skriv en andel mellan 1 och 99 procent."),
+};
 
-export const createItem = z.object({ ...itemFields, kind: z.enum(["INCOME", "EXPENSE"]), year, month, repeat: z.enum(["once", "year", "24"]) });
-export const updateItem = z.object({ ...itemFields, id, scope });
+export const createItem = z.object({ ...itemFields, ...sharing, kind: z.enum(["INCOME", "EXPENSE"]), year, month, repeat: z.enum(["once", "year", "24"]) });
+export const updateItem = z.object({ ...itemFields, ...sharing, id, scope });
+export const shareItem = z.object({ ...sharing, id });
 export const deleteItem = z.object({ id, scope });
 export const setPaid = z.object({ id, paid: z.boolean() });
 export const setCell = z.object({ seriesId: id, year, month, amount: z.union([z.literal("").transform(() => null), amount]) });

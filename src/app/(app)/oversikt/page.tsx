@@ -19,14 +19,14 @@ export default async function OverviewPage() {
   const me = await requireUser();
   const now = today();
   const [months, { friends }, events] = await Promise.all([
-    getYear(me.id, now.year),
+    getYear(me.id, now.year, me.id),
     getFriends(me.id),
     db.event.findMany({ where: { userId: me.id, date: { gte: new Date(`${isoDate(now, now.day)}T00:00:00Z`) } }, orderBy: [{ date: "asc" }, { time: "asc" }], take: 4 }),
   ]);
   const m = months[now.month - 1];
   const bills = m.expenses.filter((e) => !e.paid).sort((a, b) => (a.dueDay ?? 99) - (b.dueDay ?? 99));
   // received.budget är bara sant när vi är vänner och vännen har slagit på delning.
-  const sharing = await Promise.all(friends.filter((f) => f.received.budget).map(async (f) => ({ ...f, together: m.left + (await getYear(f.id, now.year))[now.month - 1].left })));
+  const sharing = await Promise.all(friends.filter((f) => f.received.budget).map(async (f) => ({ ...f, together: m.left + (await getYear(f.id, now.year, me.id))[now.month - 1].left })));
   const steps = [
     { done: Boolean(m.salary), title: "Lägg in din lön", text: "Bruttolön och kommun, så räknar vi ut nettot." },
     { done: m.expenses.length > 0, title: "Lägg till dina utgifter", text: "Hyra, lån och abonnemang. Låt dem upprepas." },

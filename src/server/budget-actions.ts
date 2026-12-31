@@ -6,6 +6,7 @@ import { MAX_YEAR, type Period, shift, toIndex } from "@/lib/period";
 import * as s from "@/lib/schemas";
 import { calculateNet, taxYearFor } from "@/lib/tax";
 import { run, UserError } from "./action";
+import { getHousehold } from "./friends";
 
 const from = (p: Period) => ({ OR: [{ year: { gt: p.year } }, { year: p.year, month: { gte: p.month } }] });
 
@@ -15,8 +16,19 @@ async function ownItem(id: string, userId: string) {
   return item;
 }
 
+type Sharing = { sharedWithId: string | null; split: "EQUAL" | "INCOME" | "CUSTOM"; ownerPercent: number };
+/** Delningen följer med när en post kopieras, fylls i eller räknas om. */
+const sharingOf = ({ sharedWithId, split, ownerPercent }: Sharing): Sharing => ({ sharedWithId, split, ownerPercent });
+
+async function assertCanShare(userId: string, kind: "INCOME" | "EXPENSE", { sharedWithId }: Sharing) {
+  if (!sharedWithId) return;
+  if (kind !== "EXPENSE") throw new UserError("Bara utgifter går att dela.");
+  if (!(await getHousehold(userId)).some((p) => p.id === sharedWithId)) throw new UserError("Ni behöver båda dela budget med varandra för att dela utgifter.");
+}
+
 export async function createItem(input: unknown) {
   return run(s.createItem, input, async ({ repeat, year, month, ...item }, user) => {
+    await assertCanShare(user.id, item.kind, item);
     const count = repeat === "once" ? 1 : repeat === "year" ? 13 - month : 24;
     const seriesId = randomUUID();
     await db.budgetItem.createMany({
@@ -29,6 +41,7 @@ export async function updateItem(input: unknown) {
   return run(s.updateItem, input, async ({ id, scope, ...data }, user) => {
     const item = await ownItem(id, user.id);
     if (item.loanId) throw new UserError("Lån ändras i låneformuläret.");
+    await assertCanShare(user.id, item.kind, data);
     await db.budgetItem.updateMany({
       where: { userId: user.id, seriesId: item.seriesId, ...(scope === "forward" ? from(item) : { id }) },
       data,
@@ -46,6 +59,24 @@ export async function deleteItem(input: unknown) {
       return;
     }
     await db.budgetItem.deleteMany({ where: { userId: user.id, seriesId: item.seriesId, ...(scope === "forward" ? from(item) : { id }) } });
+  });
+}
+
+/** Ändrar delningen från och med månaden, utan att röra något annat. Används för lån. */
+export async function shareItem(input: unknown) {
+  return run(s.shareItem, input, async ({ id, ...sharing }, user) => {
+    const item = await ownItem(id, user.id);
+    await assertCanShare(user.id, item.kind, sharing);
+    await db.budgetItem.updateMany({ where: { userId: user.id, seriesId: item.seriesId, ...from(item) }, data: sharing });
+  });
+}
+
+/** Den som fått en utgift delad med sig kan alltid tacka nej, från och med månaden. */
+export async function leaveSharedItem(input: unknown) {
+  return run(s.byId, input, async ({ id }, user) => {
+    const item = await db.budgetItem.findFirst({ where: { id, sharedWithId: user.id } });
+    if (!item) throw new UserError("Utgiften delas inte längre med dig. Ladda om sidan.");
+    await db.budgetItem.updateMany({ where: { userId: item.userId, seriesId: item.seriesId, sharedWithId: user.id, ...from(item) }, data: { sharedWithId: null } });
   });
 }
 
@@ -73,7 +104,7 @@ export async function setCell(input: unknown) {
     await db.budgetItem.upsert({
       where: { userId_seriesId_year_month: key },
       update: { amount },
-      create: { ...key, amount, kind, name, category, dueDay },
+      create: { ...key, amount, kind, name, category, dueDay, ...sharingOf(template) },
     });
   });
 }
@@ -85,7 +116,7 @@ export async function fillRow(input: unknown) {
     if (!last || last.loanId) throw new UserError("Raden går inte att fylla. Ladda om sidan.");
     const { kind, name, category, dueDay, amount } = last;
     await db.budgetItem.createMany({
-      data: Array.from({ length: 12 - last.month }, (_, i) => ({ userId: user.id, seriesId, year, month: last.month + 1 + i, kind, name, category, dueDay, amount })),
+      data: Array.from({ length: 12 - last.month }, (_, i) => ({ userId: user.id, seriesId, year, month: last.month + 1 + i, kind, name, category, dueDay, amount, ...sharingOf(last) })),
       skipDuplicates: true,
     });
   });
@@ -96,7 +127,7 @@ async function copyInto(userId: string, source: Period, targets: Period[]) {
   const items = await db.budgetItem.findMany({ where: { userId, ...source, loanId: null } });
   if (!items.length) throw new UserError("Det finns inget att kopiera från månaden innan.");
   await db.budgetItem.createMany({
-    data: targets.flatMap((t) => items.map(({ kind, seriesId, name, amount, category, dueDay }) => ({ userId, kind, seriesId, name, amount, category, dueDay, year: t.year, month: t.month }))),
+    data: targets.flatMap((t) => items.map((i) => ({ userId, kind: i.kind, seriesId: i.seriesId, name: i.name, amount: i.amount, category: i.category, dueDay: i.dueDay, ...sharingOf(i), year: t.year, month: t.month }))),
     skipDuplicates: true,
   });
 }
@@ -145,7 +176,7 @@ export async function saveSalary(input: unknown) {
   });
 }
 
-type LoanSeries = { userId: string; loanId: string; seriesId: string; name: string; dueDay: number | null };
+type LoanSeries = Partial<Sharing> & { userId: string; loanId: string; seriesId: string; name: string; dueDay: number | null };
 
 const loanRows = (series: LoanSeries, start: Period, months: LoanMonth[]) =>
   months.map((m, i) => ({ ...series, ...m, ...shift(start, i), kind: "EXPENSE" as const, category: "lan" })).filter((r) => r.year <= MAX_YEAR);
@@ -161,7 +192,7 @@ export async function saveLoan(input: unknown) {
         : await tx.loan.create({ data: { ...terms, userId: user.id } });
       // Gäller även en vanlig utgift som görs om till lån: månaderna framåt byts ut.
       if (item) await tx.budgetItem.deleteMany({ where: { userId: user.id, seriesId: item.seriesId, ...from(item) } });
-      const rows = loanRows({ userId: user.id, loanId: loan.id, seriesId: item?.seriesId ?? randomUUID(), name, dueDay }, start, months);
+      const rows = loanRows({ userId: user.id, loanId: loan.id, seriesId: item?.seriesId ?? randomUUID(), name, dueDay, ...(item && sharingOf(item)) }, start, months);
       if (item) rows[0] = { ...rows[0], paid: item.paid } as (typeof rows)[number];
       await tx.budgetItem.createMany({ data: rows });
     });
@@ -183,7 +214,7 @@ async function payLoan(userId: string, key: { seriesId: string; year: number; mo
   await db.$transaction([
     db.budgetItem.update({ where: { id: item.id }, data: { amount, interest, balance } }),
     db.budgetItem.deleteMany({ where: { loanId: loan.id, ...from(next) } }),
-    db.budgetItem.createMany({ data: loanRows({ userId, loanId: loan.id, seriesId: item.seriesId, name: item.name, dueDay: item.dueDay }, next, rest) }),
+    db.budgetItem.createMany({ data: loanRows({ userId, loanId: loan.id, seriesId: item.seriesId, name: item.name, dueDay: item.dueDay, ...sharingOf(item) }, next, rest) }),
   ]);
 }
 

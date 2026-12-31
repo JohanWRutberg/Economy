@@ -31,8 +31,8 @@ describe("månad", () => {
 });
 
 describe("två budgetar ihop", () => {
-  const anna = summarizeYear(2027, [salary({})], [item({ seriesId: "a", amount: 800_000, paid: true })]);
-  const bo = summarizeYear(2027, [salary({ gross: 30_000 })], [item({ seriesId: "b", amount: 200_000 }), item({ seriesId: "c", month: 2, category: "lan", amount: 50_000 })]);
+  const anna = summarizeYear(2027, [salary({})], [item({ id: "a1", seriesId: "a", amount: 800_000, paid: true })]);
+  const bo = summarizeYear(2027, [salary({ gross: 30_000 })], [item({ id: "b1", seriesId: "b", amount: 200_000 }), item({ id: "c2", seriesId: "c", month: 2, category: "lan", amount: 50_000 })]);
   const both = mergeYears([{ who: "Anna", months: anna }, { who: "Bo", months: bo }]);
 
   it("summerar varje månad och kategori", () => {

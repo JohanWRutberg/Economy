@@ -12,7 +12,7 @@ import { toRows } from "@/lib/budget";
 import { formatKr } from "@/lib/money";
 import { MONTHS, periodFrom, periodHref, shift, today } from "@/lib/period";
 import { listMunicipalities } from "@/lib/tax";
-import { getViewYear } from "@/server/budget";
+import { getPartners, getViewYear } from "@/server/budget";
 import { resolveBudget } from "@/server/friends";
 import { requireUser } from "@/server/session";
 
@@ -54,8 +54,9 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
     );
   }
 
-  if (view.kind === "together") return <>{header}<TogetherMonth month={m} people={people.map((p) => ({ who: p.who, month: p.months[period.month - 1] }))} /></>;
+  if (view.kind === "together") return <>{header}<TogetherMonth month={m} people={people.map((p) => ({ id: p.id, who: p.who, month: p.months[period.month - 1] }))} /></>;
 
+  const partners = readOnly ? [] : await getPartners(me.id, period);
   const municipalities = readOnly ? [] : listMunicipalities(period.year).map((x): [string, string] => [x.code, x.name]);
   const before = MONTHS[shift(period, -1).month - 1].toLowerCase();
   const unpaid = m.spent - m.paid;
@@ -77,9 +78,9 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
           <div className="flex items-baseline justify-between gap-3"><h2 id="ut" className="text-2xl">Utgifter</h2><p className="num text-lg font-semibold">{formatKr(m.spent)}</p></div>
           {m.expenses.length > 0 && <p className="mt-1 text-muted">{unpaid ? <>Kvar att betala: <span className="num font-semibold text-ink">{formatKr(unpaid)}</span></> : "Allt är betalt den här månaden."}</p>}
           <div className="mt-4">
-            {m.expenses.length ? <ItemList items={m.expenses} readOnly={readOnly} /> : <p className="text-muted">{readOnly ? "Inga utgifter den här månaden." : "Lägg till hyra, lån, abonnemang och annat du betalar. Återkommande räkningar behöver du bara skriva in en gång."}</p>}
+            {m.expenses.length ? <ItemList items={m.expenses} readOnly={readOnly} partners={partners} /> : <p className="text-muted">{readOnly ? "Inga utgifter den här månaden." : "Lägg till hyra, lån, abonnemang och annat du betalar. Återkommande räkningar behöver du bara skriva in en gång."}</p>}
           </div>
-          {!readOnly && <div className="mt-4 flex flex-wrap gap-2"><AddItem kind="EXPENSE" period={period} /><AddLoan period={period} />{!m.expenses.length && <CopyMonth period={{ year: period.year, month: period.month }} from={before} />}</div>}
+          {!readOnly && <div className="mt-4 flex flex-wrap gap-2"><AddItem kind="EXPENSE" period={period} partners={partners} /><AddLoan period={period} />{!m.expenses.length && <CopyMonth period={{ year: period.year, month: period.month }} from={before} />}</div>}
         </section>
       </div>
     </>

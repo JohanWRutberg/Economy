@@ -35,7 +35,9 @@ export async function removeFriend(input: unknown) {
   return run(s.byId, input, async ({ id }, user) => {
     const f = await db.friendship.findFirst({ where: { id, OR: [{ requesterId: user.id }, { addresseeId: user.id }] } });
     if (!f) return;
+    const [a, b] = [f.requesterId, f.addresseeId];
     await db.$transaction([
+      db.budgetItem.updateMany({ where: { OR: [{ userId: a, sharedWithId: b }, { userId: b, sharedWithId: a }] }, data: { sharedWithId: null } }),
       db.share.deleteMany({ where: { OR: [{ ownerId: f.requesterId, viewerId: f.addresseeId }, { ownerId: f.addresseeId, viewerId: f.requesterId }] } }),
       db.friendship.delete({ where: { id } }),
     ]);

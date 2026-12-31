@@ -41,7 +41,7 @@ model User {
   accounts         Account[]
   avatar           Avatar?
   salaries         Salary[]
-  items            BudgetItem[]
+  items            BudgetItem[] @relation("items")
   loans            Loan[]
   events           Event[]
   sentRequests     Friendship[] @relation("requester")
@@ -50,6 +50,7 @@ model User {
   sharesReceived   Share[]      @relation("viewer")
   sentMessages     Message[]    @relation("sender")
   receivedMessages Message[]    @relation("recipient")
+  sharedItems      BudgetItem[] @relation("sharedItems")
 }
 
 model Session {
@@ -133,29 +134,44 @@ model Salary {
 
 /// En post i en viss månad. Samma seriesId = samma återkommande post.
 model BudgetItem {
-  id        String   @id @default(cuid(2))
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind      ItemKind
-  seriesId  String
-  year      Int
-  month     Int
-  name      String
+  id           String   @id @default(cuid(2))
+  userId       String
+  user         User     @relation("items", fields: [userId], references: [id], onDelete: Cascade)
+  kind         ItemKind
+  seriesId     String
+  year         Int
+  month        Int
+  name         String
   /// Belopp i öre
-  amount    Int
-  category  String
-  dueDay    Int?
-  paid      Boolean  @default(false)
-  createdAt DateTime @default(now())
-  loanId    String?
-  loan      Loan?    @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  amount       Int
+  category     String
+  dueDay       Int?
+  paid         Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  loanId       String?
+  loan         Loan?    @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  /// Den som utgiften delas med. Beloppet är alltid hela summan, delarna räknas ut när budgeten visas.
+  sharedWithId String?
+  sharedWith   User?    @relation("sharedItems", fields: [sharedWithId], references: [id], onDelete: SetNull)
+  split        Split    @default(EQUAL)
+  /// Ägarens andel i procent, bara för CUSTOM
+  ownerPercent Int      @default(50)
   /// Bara för lån, i öre: månadens ränta och skulden efter betalningen
-  interest  Int?
-  balance   Int?
+  interest     Int?
+  balance      Int?
 
   @@unique([userId, seriesId, year, month])
+  @@index([sharedWithId, year])
   @@index([userId, year, month])
   @@index([loanId])
+}
+
+/// Så delas en gemensam utgift
+enum Split {
+  EQUAL
+  /// Efter månadens inkomster
+  INCOME
+  CUSTOM
 }
 
 enum LoanPlan {

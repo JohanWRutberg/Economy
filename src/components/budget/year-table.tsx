@@ -40,12 +40,12 @@ export function YearTable({ year, now, months, incomes, expenses, readOnly, canC
           <span className="flex items-center gap-2">
             {r.kind === "EXPENSE" && <span className="size-2 shrink-0 rounded-full" style={{ background: categoryColor(r.category) }} />}
             <span className="min-w-0" title={r.who ? `${r.name}, ${r.who}` : r.name}><span className="block truncate">{r.name}</span>{r.who && <span className="block truncate text-xs text-muted">{r.who}</span>}</span>
-            {!readOnly && !r.loan && last < 11 && <button type="button" disabled={pending} onClick={() => run(() => fillRow({ seriesId: r.seriesId, year }), { done: `${r.name} är ifylld till december.` })} aria-label={`Fyll ${r.name} till december`} title="Fyll resten av året med samma belopp" className="ml-auto grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"><ChevronsRight className="size-4" /></button>}
+            {!readOnly && !r.loan && !r.foreign && last < 11 && <button type="button" disabled={pending} onClick={() => run(() => fillRow({ seriesId: r.seriesId, year }), { done: `${r.name} är ifylld till december.` })} aria-label={`Fyll ${r.name} till december`} title="Fyll resten av året med samma belopp" className="ml-auto grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"><ChevronsRight className="size-4" /></button>}
           </span>
         </th>
         {r.cells.map((c, i) => (
           <td key={i} className={cn("h-10 min-w-[4.6rem] p-0", isNow(i + 1) && "bg-brand/8")}>
-            {readOnly || (r.loan && !c) ? <span className="num block px-2 text-right">{c ? formatNumber(c.amount) : ""}</span> : (
+            {readOnly || r.foreign || c?.shared || (r.loan && !c) ? <span className="num block px-2 text-right" title={c?.shared && `Din del av ${formatNumber(c.shared.full)}. Ändra i månadsvyn.`}>{c ? formatNumber(c.amount) : ""}</span> : (
               <input key={c?.amount ?? "tom"} defaultValue={c ? formatNumber(c.amount) : ""} data-cell={`${offset + ri}-${i}`} inputMode="decimal" autoComplete="off" aria-label={`${r.name}, ${MONTHS[i]}`}
                 className={cn("num h-10 w-full rounded-md border-0 bg-transparent px-2 text-right hover:bg-line/60 focus:bg-surface focus:outline-2 focus:-outline-offset-2 focus:outline-brand", c?.paid && "text-muted")}
                 onFocus={(e) => e.target.select()}
@@ -102,7 +102,7 @@ export function YearTable({ year, now, months, incomes, expenses, readOnly, canC
           </tbody>
         </table>
       </div>
-      {!readOnly && <p className="text-sm text-muted">Klicka på ett belopp för att ändra det. Töm rutan för att ta bort posten den månaden. Ändrar du ett lån räknas månaderna efter om. Piltangenterna flyttar upp och ner.</p>}
+      {!readOnly && <p className="text-sm text-muted">Klicka på ett belopp för att ändra det. Töm rutan för att ta bort posten den månaden. Ändrar du ett lån räknas månaderna efter om. Delade utgifter visar din del och ändras i månadsvyn. Piltangenterna flyttar upp och ner.</p>}
     </div>
   );
 }

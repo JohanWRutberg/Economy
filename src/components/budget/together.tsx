@@ -1,15 +1,21 @@
 import type { MonthSummary } from "@/lib/budget";
 import { cn } from "@/lib/cn";
 import { formatKr, formatRounded } from "@/lib/money";
+import { owedTo } from "@/lib/split";
 import { ItemList } from "./items";
 import { BudgetNote } from "./note";
 
-type Person = { who: string; month: MonthSummary };
+type Person = { id: string; who: string; month: MonthSummary };
 
 /** En månad för två: helheten först, sedan vem som står för vad. */
 export function TogetherMonth({ month: m, people }: { month: MonthSummary; people: Person[] }) {
   const salaries = people.filter((p) => p.month.net > 0);
   const unpaid = m.spent - m.paid;
+  const [a, b] = people;
+  const shared = a.month.expenses.some((e) => e.shared?.partnerId === b.id);
+  // Den som lagt in en räkning betalar den. Resten jämnas ut med en enda överföring.
+  const net = owedTo(a.month.expenses, b.id) - owedTo(b.month.expenses, a.id);
+  const [payer, receiver] = net > 0 ? [a, b] : [b, a];
   const num = "num py-3 pl-3 text-right whitespace-nowrap sm:pl-6";
   return (
     <>
@@ -23,7 +29,12 @@ export function TogetherMonth({ month: m, people }: { month: MonthSummary; peopl
           </tbody>
           <tfoot className="border-t-2 font-semibold"><tr><th scope="row" className="py-3">Ihop</th><td className={num}>{formatRounded(m.income)}</td><td className={num}>{formatRounded(m.spent)}</td><td className={cn(num, m.left < 0 ? "text-neg" : "text-pos")}>{formatRounded(m.left)}</td></tr></tfoot>
         </table>
-        <p className="mt-2 text-sm text-muted">För ni över pengar till varandra och skriver in det hos båda syns det som både inkomst och utgift. Det som är kvar stämmer ändå.</p>
+        {shared ? (
+          <div className="mt-3 rounded-2xl bg-sunken p-4">
+            <p className="font-semibold">{net ? <>{payer.who} för över <span className="num">{formatKr(Math.abs(net))}</span> till {receiver.who}</> : "De gemensamma utgifterna är redan jämnt fördelade"}</p>
+            <p className="mt-1 text-sm text-muted">Då är de gemensamma utgifterna utjämnade, om den som lagt in en räkning också betalar den. Skriv inte in överföringen i budgeten, den är redan inräknad.</p>
+          </div>
+        ) : <p className="mt-2 text-sm text-muted">Har ni en gemensam räkning? Lägg in den hos en av er och välj ”Dela med”, så räknas den bara en gång.</p>}
       </section>
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[5fr_7fr]">
         <section aria-labelledby="in" className="card min-w-0">

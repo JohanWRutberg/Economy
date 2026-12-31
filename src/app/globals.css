@@ -83,7 +83,9 @@
 }
 
 @layer components {
-  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .num { white-space: nowrap; }
+  /* Bara i tabeller: fast bredd ger luft runt kommat i löpande text */
+  table .num { font-variant-numeric: tabular-nums; }
   .card { background: var(--surface); border-radius: 1.25rem; padding: 1.25rem; }
   @media (min-width: 640px) { .card { padding: 1.5rem; } }
   .input {

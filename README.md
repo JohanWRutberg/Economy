@@ -63,6 +63,7 @@ Knappen visas först när båda variablerna är ifyllda.
 - **Skatten** slås upp i Skatteverkets skattetabeller (kolumn 1, eller 3 för den som fyllt 66), på samma sätt som arbetsgivaren gör. Tabellen avgörs av kommunal- och regionskatt, begravningsavgift och eventuell kyrkoavgift, avrundat till hela procent. Data ligger i `src/data/tax` och kommer från Skatteverkets öppna data. Saknas ett år används närmaste, och sidan säger till.
 - **Lönen** gäller från en viss månad tills en ny tar över.
 - **Lån** läggs ut månad för månad. Räntan är årsräntan delad med tolv på aktuell skuld, så banken kan skilja på några kronor.
+- **Gemensamma utgifter** lagras en gång, hos den som lade in dem, med hela summan. Delarna räknas ut när budgeten visas (`src/lib/split.ts`) och bara så länge båda delar budget med varandra.
 - **Belopp** lagras i öre som heltal.
 
 ## Var saker finns
