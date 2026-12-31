@@ -9,6 +9,7 @@ const body = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-body" });
 export const metadata: Metadata = {
   title: { default: "Economy", template: "%s · Economy" },
   description: "Planera din privatekonomi månad för månad och se vad du har kvar att leva på.",
+  appleWebApp: { title: "Economy" },
 };
 export const viewport: Viewport = {
   themeColor: [{ media: "(prefers-color-scheme: light)", color: "#e9eeec" }, { media: "(prefers-color-scheme: dark)", color: "#0b1719" }],

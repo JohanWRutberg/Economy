@@ -144,3 +144,16 @@ test("ta bort sitt eget konto", async ({ browser }) => {
   await signIn(page, email, PASSWORD);
   await expect(page.getByRole("alert").filter({ hasText: /./ })).toBeVisible();
 });
+
+test("loggan och namnet finns med när appen läggs på hemskärmen", async ({ page }) => {
+  await page.goto("/logga-in");
+  await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "Economy");
+  const apple = await page.locator('link[rel="apple-touch-icon"]').getAttribute("href");
+  const manifest = await (await page.request.get((await page.locator('link[rel="manifest"]').getAttribute("href"))!)).json();
+  expect(manifest).toMatchObject({ short_name: "Economy", start_url: "/oversikt", display: "standalone" });
+  for (const src of [apple!, ...manifest.icons.map((i: { src: string }) => i.src)]) {
+    const r = await page.request.get(src);
+    expect(r.status()).toBe(200);
+    expect(r.headers()["content-type"]).toBe("image/png");
+  }
+});
