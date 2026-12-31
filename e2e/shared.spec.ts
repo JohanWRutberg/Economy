@@ -139,3 +139,27 @@ test("gemensamt lån: delningen finns kvar när lånet räknas om", async ({ bro
   await bo.page.goto("/statistik?ar=2027");
   await expect(bo.page.getByText("Största utgifterna")).toBeVisible();
 });
+
+test("ihop: bruttolönen visas per person och tillsammans", async ({ browser }) => {
+  const [anna, bo] = await Promise.all([signUp(browser, "Annika"), signUp(browser, "Bertil")]);
+  await befriend(anna, bo);
+  const salary = async (page: Page, gross: string) => {
+    await page.goto(JAN);
+    await page.getByRole("button", { name: "Lägg in lön" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Bruttolön per månad").fill(gross);
+    await dialog.getByLabel("Kommun").selectOption("0114");
+    await expect(dialog.getByText("Skatt enligt tabell 32")).toBeVisible();
+    await dialog.getByRole("button", { name: "Spara lönen" }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await salary(bo.page, "24 100");
+  await anna.page.goto(`${JAN}&ihop=${bo.username}`);
+  await expect(row(anna.page, "Nettolön")).toContainText(/Bertil · 24\s100 kr brutto/);
+  // Med bara en lön vore summan samma siffra en gång till.
+  await expect(anna.page.getByText("Bruttolön ihop")).toHaveCount(0);
+  await salary(anna.page, "30 000");
+  await anna.page.goto(`${JAN}&ihop=${bo.username}`);
+  await expect(row(anna.page, "Nettolön")).toHaveCount(2);
+  await expect(anna.page.getByText(/Bruttolön ihop: 54\s100 kr/)).toBeVisible();
+});
