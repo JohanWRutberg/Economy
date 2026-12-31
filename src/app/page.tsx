@@ -52,6 +52,7 @@ export default function Home() {
           ))}
         </section>
       </main>
+      <footer className="mt-14 border-t pt-4"><Link href="/integritet" className="inline-flex min-h-11 items-center text-muted underline underline-offset-4 hover:text-ink">Integritetspolicy</Link></footer>
     </div>
   );
 }

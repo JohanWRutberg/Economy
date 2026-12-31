@@ -1,12 +1,12 @@
 "use client";
 import { KeyRound, Pencil, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { cn } from "@/lib/cn";
 import { adminDeleteUser, adminSaveUser, adminSendReset } from "@/server/admin-actions";
 import { Avatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Segmented, Switch, TextField } from "../ui/form";
+import { RoleBadge } from "../ui/role-badge";
 import { useAction } from "../use-action";
 
 export type AdminUser = { id: string; name: string; username: string; email: string; image: string | null; role: "USER" | "ADMIN"; blocked: boolean; emailVerified: boolean; created: string };
@@ -25,7 +25,7 @@ export function UserTable({ users, meId }: { users: AdminUser[]; meId: string })
             <Avatar user={u} />
             <div className="min-w-0 flex-1 basis-48"><p className="truncate font-semibold">{u.name}{u.id === meId && <span className="font-normal text-muted"> (du)</span>}</p><p className="truncate text-sm text-muted">@{u.username} · {u.email}</p></div>
             <p className="text-sm text-muted">{u.blocked ? <span className="font-semibold text-neg">Spärrad</span> : !u.emailVerified ? "E-post ej bekräftad" : `Med sedan ${u.created}`}</p>
-            <span className={cn("rounded-full px-3 py-1 text-sm font-semibold", u.role === "ADMIN" ? "bg-brand text-on-brand" : "bg-sunken")}>{u.role === "ADMIN" ? "Admin" : "User"}</span>
+            <RoleBadge role={u.role} />
             <Button variant="soft" className="min-h-10 px-4" aria-label={`Ändra ${u.name}`} onClick={() => setEditing(u)}><Pencil />Ändra</Button>
           </li>
         ))}

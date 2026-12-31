@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import type { CurrentUser } from "@/server/session";
 import { Avatar } from "../ui/avatar";
 import { Logo } from "../ui/guilloche";
+import { RoleBadge } from "../ui/role-badge";
 import { ThemeToggle } from "./theme-toggle";
 
 const LINKS = [
@@ -122,7 +123,7 @@ function UserMenu({ user }: { user: CurrentUser }) {
       <button type="button" aria-expanded={open} aria-label="Din meny" onClick={() => setOpen(!open)} className="grid size-11 place-items-center rounded-full"><Avatar user={user} className="size-9" /></button>
       {open && (
         <div className="absolute top-full right-0 mt-2 w-64 rounded-2xl border bg-surface p-2 shadow-xl">
-          <div className="border-b px-3 pt-1 pb-3"><p className="truncate font-semibold">{user.name}</p><p className="truncate text-sm text-muted">@{user.username}</p></div>
+          <div className="flex items-center gap-3 border-b px-3 pt-1 pb-3"><div className="min-w-0 flex-1"><p className="truncate font-semibold">{user.name}</p><p className="truncate text-sm text-muted">@{user.username}</p></div><RoleBadge role={user.role} /></div>
           <div className="pt-2">
             <Link href="/profil" onClick={() => setOpen(false)} className={item}><UserRound />Min profil</Link>
             {user.role === "ADMIN" && <Link href="/admin" onClick={() => setOpen(false)} className={item}><ShieldCheck />Hantera användare</Link>}

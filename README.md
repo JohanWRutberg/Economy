@@ -40,6 +40,7 @@ Adresser i `ADMIN_EMAILS` blir Admin när kontot **skapas**. Därefter ändras r
 | `BETTER_AUTH_SECRET` | Ny hemlighet, inte samma som lokalt: `openssl rand -base64 32` |
 | `SMTP_URL`, `EMAIL_FROM` | Från valfri mejltjänst. Krävs för att bygga och för att kunna bekräfta konton |
 | `ADMIN_EMAILS` | Din adress. Måste finnas innan du skapar kontot |
+| `CONTACT_EMAIL` | Valfritt. Visas som kontaktadress i integritetspolicyn, synlig för alla |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Valfritt, se nedan |
 
 `DATABASE_URL` och `DATABASE_URL_UNPOOLED` lägger Neon-kopplingen in själv. Sidans adress hämtas från Vercel. Sätt `BETTER_AUTH_URL` bara om du vill styra den själv.
@@ -52,6 +53,8 @@ Skapa ett OAuth-klient-ID (webbapp) i [Google Cloud Console](https://console.clo
 
 - `http://localhost:3000/api/auth/callback/google`
 - `https://din-domän.se/api/auth/callback/google`
+
+Google kräver en startsida och en integritetspolicy innan appen kan publiceras. Ange `https://din-domän.se` och `https://din-domän.se/integritet` under Branding, och publicera sedan under Audience. Policyn finns i `src/app/integritet/page.tsx`: uppdatera den när appen börjar spara något nytt.
 
 Knappen visas först när båda variablerna är ifyllda.
 

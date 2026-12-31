@@ -17,6 +17,7 @@ const schema = z.object({
   GOOGLE_CLIENT_SECRET: optional,
   SMTP_URL: z.string().min(1),
   EMAIL_FROM: z.string().min(1),
+  CONTACT_EMAIL: optional,
   ADMIN_EMAILS: z.string().default("").transform((v) => v.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)),
 });
 

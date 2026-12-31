@@ -81,6 +81,9 @@ test("ljust och mörkt läge sparas", async ({ page }) => {
 test("admin ändrar roll, spärrar och tar bort. Vanliga användare kommer inte in", async ({ browser }) => {
   const admin = await signUp(browser, "Adam", "admin@test.local");
   const user = await signUp(browser, "Ulla");
+  // signUp slutar på profilsidan, där rollen ska synas.
+  await expect(admin.page.getByText("Admin", { exact: true })).toBeVisible();
+  await expect(user.page.getByText("User", { exact: true })).toBeVisible();
   await user.page.goto("/admin");
   await expect(user.page).toHaveURL(/oversikt/);
 
@@ -107,4 +110,11 @@ test("admin ändrar roll, spärrar och tar bort. Vanliga användare kommer inte 
   await page.getByRole("button", { name: "Ta bort" }).click();
   await page.getByRole("button", { name: "Ta bort kontot" }).click();
   await expect(page.getByText("Ingen användare matchar")).toBeVisible();
+});
+
+test("integritetspolicyn går att läsa utan att logga in", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Integritetspolicy" }).click();
+  await expect(page.getByRole("heading", { name: "Integritetspolicy" })).toBeVisible();
+  await expect(page).toHaveURL(/\/integritet$/);
 });

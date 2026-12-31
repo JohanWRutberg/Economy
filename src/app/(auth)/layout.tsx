@@ -11,6 +11,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <ThemeToggle />
         </div>
         <div className="mx-auto my-auto w-full max-w-sm py-10">{children}</div>
+        <Link href="/integritet" className="inline-flex min-h-11 items-center self-start text-sm text-muted underline underline-offset-4 hover:text-ink">Integritetspolicy</Link>
       </main>
       <aside className="relative m-3 hidden overflow-hidden rounded-[2rem] bg-note text-note-ink lg:block">
         <Guilloche className="absolute -right-1/4 -bottom-1/4 w-[120%] opacity-55" />
