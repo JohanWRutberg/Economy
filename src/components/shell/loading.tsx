@@ -1,3 +1,4 @@
+/** Varje sida har en egen loading.tsx som pekar hit. En gemensam i (app) visas inte direkt när man byter sida i menyn. */
 export default function Loading() {
   return (
     <div role="status" aria-label="Laddar" className="grid animate-pulse gap-5">

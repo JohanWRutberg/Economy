@@ -8,6 +8,8 @@ const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)}
 type Mail = { to: string; name: string; subject: string; text: string; button: string; url: string };
 
 export async function sendMail({ to, name, subject, text, button, url }: Mail) {
+  // Länken loggar in den som har den, så den får aldrig hamna i produktionens loggar.
+  if (process.env.NODE_ENV === "development") console.log(`\n✉  ${subject}\n   ${url}\n`);
   await transport.sendMail({
     from: env.EMAIL_FROM,
     to,

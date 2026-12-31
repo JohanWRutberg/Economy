@@ -9,7 +9,7 @@ export default async function setup() {
   const { rowCount } = await admin.query("SELECT 1 FROM pg_database WHERE datname = 'economy_test'");
   if (!rowCount) await admin.query("CREATE DATABASE economy_test");
   await admin.end();
-  execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: TEST_DB, DIRECT_URL: "" }, stdio: "pipe" });
+  execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: TEST_DB, DATABASE_URL_UNPOOLED: "" }, stdio: "pipe" });
   const db = new pg.Client(TEST_DB);
   await db.connect();
   await db.query('TRUNCATE "User", "Verification", "RateLimit" CASCADE');

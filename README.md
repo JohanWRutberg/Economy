@@ -13,7 +13,7 @@ npm run setup             # startar Postgres och Mailpit, skapar tabellerna
 npm run dev               # http://localhost:3000
 ```
 
-Alla mejl (bekräfta konto, glömt lösenord, byt e-post) fångas lokalt av Mailpit: <http://localhost:8025>.
+Alla mejl (bekräfta konto, glömt lösenord, byt e-post) fångas lokalt av Mailpit: <http://localhost:8025>. Länken skrivs också ut i terminalen där `npm run dev` körs.
 Adresser i `ADMIN_EMAILS` blir Admin när kontot **skapas**. Därefter ändras roller under Hantera användare.
 
 ## Kommandon
@@ -31,19 +31,20 @@ Adresser i `ADMIN_EMAILS` blir Admin när kontot **skapas**. Därefter ändras r
 
 ## Produktion: Vercel och Neon
 
-1. Skapa en databas på [Neon](https://neon.tech). Kopiera både den poolade och den direkta adressen.
-2. Importera repot på Vercel. `vercel-build` kör migreringarna och bygger. Låt förhandsversioner ha en egen databas, annars migrerar de produktionen.
-3. Lägg in miljövariablerna:
+1. **Importera repot** på [vercel.com/new](https://vercel.com/new). Lägg in variablerna nedan innan du trycker på Deploy. Första bygget misslyckas eftersom databasen saknas, det är väntat.
+2. **Skapa databasen:** projektet på Vercel → Storage → Create Database → Neon. Välj region Frankfurt, samma som servern (`vercel.json`). Koppla den till projektet och kryssa i Preview under "Create database branch for deployment", så att förhandsversioner får en egen kopia i stället för att migrera produktionen.
+3. **Bygg om:** Deployments → senaste → Redeploy. `vercel-build` skapar tabellerna och bygger.
 
 | Variabel | Värde |
 | --- | --- |
-| `DATABASE_URL` | Neons poolade adress |
-| `DIRECT_URL` | Neons direkta adress |
-| `BETTER_AUTH_SECRET` | Ny hemlighet, inte samma som lokalt |
-| `BETTER_AUTH_URL` | `https://din-domän.se` |
-| `SMTP_URL`, `EMAIL_FROM` | Från valfri mejltjänst. Krävs för att kunna skapa konto |
-| `ADMIN_EMAILS` | Din adress |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Se nedan |
+| `BETTER_AUTH_SECRET` | Ny hemlighet, inte samma som lokalt: `openssl rand -base64 32` |
+| `SMTP_URL`, `EMAIL_FROM` | Från valfri mejltjänst. Krävs för att bygga och för att kunna bekräfta konton |
+| `ADMIN_EMAILS` | Din adress. Måste finnas innan du skapar kontot |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Valfritt, se nedan |
+
+`DATABASE_URL` och `DATABASE_URL_UNPOOLED` lägger Neon-kopplingen in själv. Sidans adress hämtas från Vercel. Sätt `BETTER_AUTH_URL` bara om du vill styra den själv.
+
+**Mejl via Gmail** räcker för en liten grupp. Slå på tvåstegsverifiering, skapa ett [applösenord](https://myaccount.google.com/apppasswords) och ange `SMTP_URL` som `smtps://namn%40gmail.com:applösenord@smtp.gmail.com:465` (`@` i adressen skrivs `%40`, applösenordet utan mellanslag) och `EMAIL_FROM` som `Economy <namn@gmail.com>`.
 
 ### Google-inloggning
 
