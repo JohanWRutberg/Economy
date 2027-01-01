@@ -197,8 +197,17 @@ test("ett lån som två delar visar inte hela betalningen för en tredje", async
   const main = cia.page.locator("main");
   await expect(main.getByText("Huslånet").first()).toBeVisible();
   await expect(main).toContainText(/1\s500 kr/);
-  await expect(main).not.toContainText(/3\s000/);
-  await expect(main).not.toContainText("Bertil");
+  const secret = async () => {
+    // Hela betalningen, skulden nu och vid årets slut, och vem lånet delas med. Inte heller i det som skickas till webbläsaren.
+    await expect(main).not.toContainText(/3\s000|120\s000|117\s000|84\s000|Bertil/);
+    expect(await cia.page.content()).not.toMatch(/12000000|11700000|8400000|(amount|payment|full)[\\"]+:300000\b|Bertil/);
+  };
+  await secret();
+  for (const path of ["/lan?ihop=", "/budget?van=", "/budget?ihop=", "/statistik?van=", "/statistik?ihop="]) {
+    await cia.page.goto(path + anna.username);
+    await expect(main.getByText("Huslånet").first()).toBeVisible();
+    await secret();
+  }
   await cia.page.goto(anna.page.url());
   await expect(cia.page).toHaveURL(/\/lan$/);
 });

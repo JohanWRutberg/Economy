@@ -33,19 +33,19 @@ export default async function LoansPage({ searchParams }: PageProps<"/lan">) {
   const received = view.kind === "mine" ? (await getYear(me.id, now.year, me.id))[now.month - 1].expenses.filter((e) => e.loanId && e.shared && !e.shared.mine) : [];
 
   const sum = <T,>(list: T[], f: (x: T) => number) => list.reduce((n, x) => n + f(x), 0);
-  const debt = sum(loans, (l) => l.debt);
-  const due = loans.filter((l) => isSame(l.next, now));
   const full = loans.filter((l) => !l.limited);
+  const debt = sum(full, (l) => l.debt);
+  const due = full.filter((l) => isSame(l.next, now));
   const limited = loans.filter((l) => l.limited);
   const months = combinePlans(full.map((l) => l.months));
   const ahead = months.filter((m) => toIndex(m) >= toIndex(now));
-  const endless = loans.find((l) => l.endless);
-  const last = loans.every((l) => l.done) ? loans.map((l) => l.done!).reduce((a: Period, b) => (toIndex(b) > toIndex(a) ? b : a), now) : null;
+  const endless = full.find((l) => l.endless);
+  const last = full.every((l) => l.done) ? full.map((l) => l.done!).reduce((a: Period, b) => (toIndex(b) > toIndex(a) ? b : a), now) : null;
   const facts = [
     { label: `Att betala i ${month}`, value: formatRounded(sum(due, (l) => l.payment)) },
     { label: "Ränta kommande 12 månader", value: formatRounded(sum(ahead.slice(0, 12), (m) => m.interest)) },
-    { label: loans.length > 1 ? "Alla lån är betalda" : "Lånet är betalt", value: last ? label(last).toLowerCase() : "Inget slutdatum" },
-  ].filter((_, i) => i !== 1 || !limited.length);
+    { label: full.length > 1 ? "Alla lån är betalda" : "Lånet är betalt", value: last ? label(last).toLowerCase() : "Inget slutdatum" },
+  ];
 
   return (
     <>
@@ -59,15 +59,15 @@ export default async function LoansPage({ searchParams }: PageProps<"/lan">) {
         </div>
       ) : (
         <>
-          <section aria-label="Kvar att betala" className="on-note relative overflow-hidden rounded-[1.75rem] bg-note p-6 text-note-ink sm:p-8">
+          {full.length > 0 && <section aria-label="Kvar att betala" className="on-note relative overflow-hidden rounded-[1.75rem] bg-note p-6 text-note-ink sm:p-8">
             <Guilloche className="absolute -top-40 -right-40 w-96 opacity-30 sm:-top-56 sm:-right-32 sm:w-[34rem]" />
             <div className="relative">
-              <h2 className="font-sans text-base font-medium tracking-normal text-note-muted">Kvar att betala på {loans.length === 1 ? "lånet" : `${loans.length} lån`}</h2>
+              <h2 className="font-sans text-base font-medium tracking-normal text-note-muted">Kvar att betala på {full.length === 1 ? "lånet" : `${full.length} lån`}</h2>
               <p className="num mt-1 font-display text-5xl leading-none font-semibold tracking-tight sm:text-7xl">{formatRounded(debt)}</p>
               <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-3">{facts.map((f) => <div key={f.label}><dt className="text-note-muted">{f.label}</dt><dd className="num text-lg font-semibold">{f.value}</dd></div>)}</dl>
               {!view.readOnly && <p className="mt-5 text-note-muted">Betalningarna ligger bland dina utgifter i budgeten, varje månad. <Link href={periodHref("/budget", now)} className="inline-flex items-center gap-1 font-semibold text-note-ink underline underline-offset-4">Öppna {month}<ArrowRight className="size-4" /></Link></p>}
             </div>
-          </section>
+          </section>}
 
           <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
             <section aria-labelledby="lanen" className="card min-w-0">
@@ -82,7 +82,7 @@ export default async function LoansPage({ searchParams }: PageProps<"/lan">) {
                         <span className="block text-sm text-muted">{endText(l)}</span>
                         {l.shared && <span className="block text-sm text-muted">Delas med {l.shared.partner}{view.kind === "mine" && <>, din del är <span className="num">{formatKr(l.shared.part)}</span></>}</span>}
                       </span>
-                      <span className="text-right"><span className="num block font-semibold">{formatRounded(l.debt)}</span>{isSame(l.next, now) ? <span className="block text-sm text-muted"><span className="num">{formatRounded(l.payment)}</span> i {month}</span> : <span className="block text-sm text-muted">börjar {label(l.next).toLowerCase()}</span>}</span>
+                      {l.limited ? <span className="max-w-40 text-right"><span className="num block font-semibold">{formatRounded(l.payment)}</span><span className="block text-sm text-muted">är den egna delen i {month}. Lånet delas, så skulden visas inte.</span></span> : <span className="text-right"><span className="num block font-semibold">{formatRounded(l.debt)}</span>{isSame(l.next, now) ? <span className="block text-sm text-muted"><span className="num">{formatRounded(l.payment)}</span> i {month}</span> : <span className="block text-sm text-muted">börjar {label(l.next).toLowerCase()}</span>}</span>}
                     </>
                   );
                   return <li key={l.id}>{l.limited ? <div className="flex items-center gap-3 py-3 pr-8">{body}</div> : <Link href={`/lan/${l.id}`} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-sunken">{body}<ChevronRight className="size-5 shrink-0 text-muted" aria-hidden /></Link>}</li>;

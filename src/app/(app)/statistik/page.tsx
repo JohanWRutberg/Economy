@@ -10,7 +10,7 @@ import { categoryName, EXPENSE_CATEGORIES } from "@/lib/categories";
 import { formatRounded } from "@/lib/money";
 import { label, MONTHS, periodFrom, periodHref, today } from "@/lib/period";
 import { getViewYear } from "@/server/budget";
-import { getLoans } from "@/server/loans";
+import { getLoans, hiddenLoans } from "@/server/loans";
 import { resolveBudget } from "@/server/friends";
 import { requireUser } from "@/server/session";
 
@@ -24,10 +24,11 @@ export default async function StatsPage({ searchParams }: PageProps<"/statistik"
   const together = view.kind === "together";
   const now = today();
   const { year } = periodFrom(params, now);
-  const [{ months }, { months: before }, loans] = await Promise.all([
+  const [{ months }, { months: before }, loans, hidden] = await Promise.all([
     getViewYear(view, year),
     getViewYear(view, year - 1),
-    Promise.all(view.people.map(async (p) => (await getLoans(p.id, year)).map((l) => ({ ...l, who: p.short })))).then((l) => l.flat().sort((a, b) => b.debt - a.debt)),
+    Promise.all(view.people.map(async (p) => (await getLoans(p.id, year, me.id)).map((l) => ({ ...l, who: p.short })))).then((l) => l.flat().sort((a, b) => b.debt - a.debt)),
+    Promise.all(view.people.map((p) => hiddenLoans(p.id, me.id))).then((sets) => sets.some((h) => h.size > 0)),
   ]);
 
   const sum = (list: typeof months, f: (m: (typeof months)[number]) => number) => list.reduce((n, m) => n + f(m), 0);
@@ -90,6 +91,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/statistik"
                   {loans.length > 1 && <tfoot className="border-t font-semibold"><tr><th scope="row" className="py-3 pr-4">Totalt</th><td className="num px-4 text-right">{formatRounded(loans.reduce((n, l) => n + l.debt, 0))}</td><td className="num px-4 text-right">{formatRounded(loans.reduce((n, l) => n + l.interest, 0))}</td><td /></tr></tfoot>}
                 </table>
               </div>
+              {hidden && <p className="mt-3 text-sm text-muted">Lån som delas med någon annan räknas inte med här.</p>}
             </section>
           )}
           <details className="card">

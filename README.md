@@ -43,6 +43,8 @@ Adresser i `ADMIN_EMAILS` blir Admin när kontot **skapas**. Därefter ändras r
 | `CONTACT_EMAIL` | Valfritt. Visas som kontaktadress i integritetspolicyn, synlig för alla |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Valfritt, se nedan |
 
+Välj både Production och Preview när du lägger in `BETTER_AUTH_SECRET`, `SMTP_URL` och `EMAIL_FROM`. Annars misslyckas bygget av andra grenar än `main`. Ge Preview en egen `BETTER_AUTH_SECRET`.
+
 `DATABASE_URL` och `DATABASE_URL_UNPOOLED` lägger Neon-kopplingen in själv. Sidans adress hämtas från Vercel. Sätt `BETTER_AUTH_URL` bara om du vill styra den själv.
 
 **Mejl via Gmail** räcker för en liten grupp. Slå på tvåstegsverifiering, skapa ett [applösenord](https://myaccount.google.com/apppasswords) och ange `SMTP_URL` som `smtps://namn%40gmail.com:applösenord@smtp.gmail.com:465` (`@` i adressen skrivs `%40`, applösenordet utan mellanslag) och `EMAIL_FROM` som `Economy <namn@gmail.com>`.
@@ -65,6 +67,7 @@ Knappen visas först när båda variablerna är ifyllda.
 - **Lån** läggs ut månad för månad som utgifter i budgeten, och lånesidan läser samma rader. Räntan är årsräntan delad med tolv på aktuell skuld, så banken kan skilja på några kronor.
 - **Ändringar på ett lån** gäller från sin månad. `Loan` har villkoren från start, `LoanChange` de som tar över senare och `BudgetItem.extra` det som betalas utöver planen. Räknas lånet om från en tidigare månad ligger senare ändringar kvar. Budgeten slutar 2045, men lånesidan räknar ända till sista betalningen.
 - **Gemensamma utgifter** lagras en gång, hos den som lade in dem, med hela summan. Delarna räknas ut när budgeten visas (`src/lib/split.ts`) och bara så länge båda delar budget med varandra.
+- **Den som får se någons budget eller lån** ser bara ägarens del av det som delas med en tredje person, aldrig hela summan eller vem det är. Annars går det att räkna ut den tredjes inkomst.
 - **Belopp** lagras i öre som heltal.
 
 ## Var saker finns
