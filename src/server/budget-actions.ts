@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { type LoanMonth, type LoanTerms, monthlyFor, nextMonth, payoff, schedule, termsFor } from "@/lib/loan";
 import { salaryFor } from "@/lib/budget";
 import { isSame, MAX_YEAR, type Period, shift, toIndex, today } from "@/lib/period";
-import { guessRepeat, rollOut, YEARS_AHEAD } from "@/lib/repeat";
+import { guessRepeat, rollOut, yearsAhead } from "@/lib/repeat";
 import * as s from "@/lib/schemas";
 import { calculateNet, taxYearFor } from "@/lib/tax";
 import { run, UserError } from "./action";
@@ -32,13 +32,13 @@ async function assertCanShare(userId: string, kind: "INCOME" | "EXPENSE", { shar
 }
 
 export async function createItem(input: unknown) {
-  return run(s.createItem, input, async ({ repeat, year, month, ...item }, user) => {
+  return run(s.createItem, input, async ({ repeat, untilYear, year, month, ...item }, user) => {
     await assertCanShare(user.id, item.kind, item);
-    const count = repeat === "once" ? 1 : repeat === "year" ? 13 - month : repeat === "24" ? 24 : 13 - month + (YEARS_AHEAD - 1) * 12;
+    const first = { year, month, amount: item.amount };
+    const until = { year: Math.min(untilYear, yearsAhead(year).at(-1)!), month: 12 };
+    const rows = [first, ...(repeat === "ONCE" ? [] : rollOut([first], repeat, until))];
     const seriesId = randomUUID();
-    await db.budgetItem.createMany({
-      data: Array.from({ length: count }, (_, i) => ({ ...item, ...shift({ year, month }, i), seriesId, userId: user.id })).filter((r) => r.year <= MAX_YEAR),
-    });
+    await db.budgetItem.createMany({ data: rows.map((r) => ({ ...item, ...r, seriesId, userId: user.id })) });
   });
 }
 
@@ -117,51 +117,41 @@ export async function setCell(input: unknown) {
   });
 }
 
-/** Fyller årets tomma månader efter den sista ifyllda med samma belopp. */
-export async function fillRow(input: unknown) {
-  return run(s.fillRow, input, async ({ seriesId, year }, user) => {
-    const last = await db.budgetItem.findFirst({ where: { userId: user.id, seriesId, year }, orderBy: { month: "desc" } });
-    if (!last || last.loanId) throw new UserError("Raden går inte att fylla. Ladda om sidan.");
-    const { kind, name, category, dueDay, amount } = last;
-    await db.budgetItem.createMany({
-      data: Array.from({ length: 12 - last.month }, (_, i) => ({ userId: user.id, seriesId, year, month: last.month + 1 + i, kind, name, category, dueDay, amount, ...sharingOf(last) })),
-      skipDuplicates: true,
-    });
-  });
+const inOrder = [{ year: "asc" as const }, { month: "asc" as const }];
+
+/**
+ * Det som går att rulla på, med ett förslag på hur ofta det upprepas. Utan seriesId: allt som fortfarande pågår
+ * och slutar inom tio år. Lån är redan utlagda och ingår inte.
+ */
+export async function getRepeatable(input: unknown) {
+  return run(s.repeatable, input, async ({ seriesId }, user) => {
+    const rows = await db.budgetItem.findMany({ where: { userId: user.id, loanId: null, ...(seriesId && { seriesId }) }, orderBy: inOrder });
+    if (seriesId && !rows.length) throw new UserError("Räkningen finns inte längre. Ladda om sidan.");
+    const now = today();
+    const lastYear = yearsAhead(now.year).at(-1)!;
+    return [...Map.groupBy(rows, (r) => r.seriesId).values()].flatMap((list) => {
+      const { seriesId: id, kind, name, amount, year, month } = list.at(-1)!;
+      const last = { year, month };
+      if (year >= lastYear || (!seriesId && toIndex(last) < toIndex(now))) return [];
+      return [{ seriesId: id, kind, name, amount, last, count: list.length, repeat: guessRepeat(list) }];
+    }).sort((a, b) => b.kind.localeCompare(a.kind) || a.name.localeCompare(b.name, "sv"));
+  }, { refresh: false });
 }
 
-const decadeEnd = (): Period => ({ year: Math.min(MAX_YEAR, today().year + YEARS_AHEAD - 1), month: 12 });
-
-/** Mina räkningar och inkomster som fortfarande pågår, per serie i datumordning. Lån är redan utlagda och ingår inte. */
-async function ongoingSeries(userId: string) {
-  const rows = await db.budgetItem.findMany({ where: { userId, loanId: null }, orderBy: [{ year: "asc" }, { month: "asc" }] });
-  const series = Map.groupBy(rows, (r) => r.seriesId);
-  const [now, end] = [toIndex(today()), toIndex(decadeEnd())];
-  return [...series.values()].filter((s) => { const last = toIndex(s.at(-1)!); return last >= now && last < end; });
-}
-
-/** Det som går att rulla på, med ett förslag på hur ofta det upprepas. */
-export async function getRepeatable() {
-  return run(s.nothing, undefined, async (_, user) => (await ongoingSeries(user.id)).map((rows) => {
-    const { seriesId, kind, name, amount, year, month } = rows.at(-1)!;
-    return { seriesId, kind, name, amount, last: { year, month }, count: rows.length, repeat: guessRepeat(rows) };
-  }).sort((a, b) => b.kind.localeCompare(a.kind) || a.name.localeCompare(b.name, "sv")), { refresh: false });
-}
-
-/** Lägger ut valda serier till och med december om tio år. Det som redan är ifyllt ändras inte. */
+/** Lägger ut valda serier till och med december det valda året. Det som redan är ifyllt ändras inte. */
 export async function rollForward(input: unknown) {
-  return run(s.rollForward, input, async ({ series }, user) => {
+  return run(s.rollForward, input, async ({ series, untilYear }, user) => {
     const repeat = new Map(series.map((x) => [x.seriesId, x.repeat]));
-    const chosen = (await ongoingSeries(user.id)).filter((rows) => repeat.has(rows[0].seriesId));
-    if (!chosen.length) throw new UserError("Räkningarna finns inte längre. Ladda om sidan.");
-    await db.budgetItem.createMany({
-      data: chosen.flatMap((rows) => {
-        const last = rows.at(-1)!;
-        const { seriesId, kind, name, category, dueDay } = last;
-        return rollOut(rows, repeat.get(seriesId)!, decadeEnd()).map((r) => ({ ...r, userId: user.id, seriesId, kind, name, category, dueDay, ...sharingOf(last) }));
-      }),
-      skipDuplicates: true,
+    const rows = await db.budgetItem.findMany({ where: { userId: user.id, loanId: null, seriesId: { in: [...repeat.keys()] } }, orderBy: inOrder });
+    if (!rows.length) throw new UserError("Räkningarna finns inte längre. Ladda om sidan.");
+    const until = { year: Math.min(untilYear, yearsAhead(today().year).at(-1)!), month: 12 };
+    const data = [...Map.groupBy(rows, (r) => r.seriesId).values()].flatMap((list) => {
+      const last = list.at(-1)!;
+      const { seriesId, kind, name, category, dueDay } = last;
+      return rollOut(list, repeat.get(seriesId)!, until).map((r) => ({ ...r, userId: user.id, seriesId, kind, name, category, dueDay, ...sharingOf(last) }));
     });
+    if (!data.length) throw new UserError(`Det finns inget att lägga till före december ${until.year}. Välj ett senare år.`);
+    await db.budgetItem.createMany({ data, skipDuplicates: true });
   });
 }
 

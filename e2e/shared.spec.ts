@@ -48,7 +48,8 @@ test("gemensam utgift: delas, syns hos båda, räknas en gång ihop och kan avsl
   const form = anna.page.getByRole("form", { name: "Ny utgift" });
   await form.getByLabel("Namn").fill("Hyra");
   await form.getByLabel("Belopp").fill("8 000");
-  await form.getByLabel("Upprepa").selectOption("year");
+  await form.getByLabel("Upprepa").selectOption("MONTH");
+  await form.getByLabel("Till och med").selectOption("2027");
   // Cia delar inte tillbaka, så med Cia går det inte att dela utgifter.
   await expect(form.getByLabel("Dela med").getByRole("option")).toHaveText(["Ingen, den är bara min", "Bertil"]);
   await form.getByLabel("Dela med").selectOption({ label: "Bertil" });

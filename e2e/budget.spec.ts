@@ -27,7 +27,8 @@ test("lön, utgifter, årsvy och statistik hänger ihop", async ({ browser }) =>
   await expect(form.getByText("Skriv ett belopp")).toBeVisible();
   await form.getByLabel("Belopp").fill("8 614,50");
   await form.getByLabel("Förfaller").selectOption("31");
-  await form.getByLabel("Upprepa").selectOption("year");
+  await form.getByLabel("Upprepa").selectOption("MONTH");
+  await form.getByLabel("Till och med").selectOption("2027");
   await form.getByRole("button", { name: "Lägg till" }).click();
   await expect(page.getByRole("button", { name: /Ändra Hyra/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Kvar i mars" })).toContainText("11 072 kr"); // 19 686 − 8 614,50

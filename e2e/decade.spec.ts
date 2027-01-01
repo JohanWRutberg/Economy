@@ -26,19 +26,42 @@ test("tio år framåt: räkningar rullas på, lönen höjs, och allt går att ä
   await open(page, year, 12);
   await page.getByRole("button", { name: "Lägg till utgift" }).click();
   const form = page.getByRole("form", { name: "Ny utgift" });
-  for (const [name, amount, repeat] of [["Bredband", "400", "10y"], ["Hyra", "8 000", "once"], ["Julklappar", "3 000", "once"]]) {
+  for (const [name, amount, repeat] of [["Bredband", "400", "MONTH"], ["Hyra", "8 000", "ONCE"], ["Julklappar", "3 000", "ONCE"]]) {
     await form.getByLabel("Namn").fill(name);
     await form.getByLabel("Belopp").fill(amount);
     await form.getByLabel("Upprepa").selectOption(repeat);
     await form.getByRole("button", { name: "Lägg till" }).click();
     await expect(page.getByRole("button", { name: `Ändra ${name}` })).toBeVisible();
   }
-  await page.getByRole("link", { name: "10 år" }).click();
-  await page.getByRole("button", { name: `Rulla på räkningar till ${last}` }).click();
-  await expect(d.getByRole("combobox")).toHaveCount(2); // bredbandet är redan utlagt
-  await d.getByLabel("Upprepa Hyra").selectOption("MONTH");
+  // Pilen på raden rullar på en enskild räkning, så länge man vill.
+  await page.getByRole("link", { name: "År", exact: true }).click();
+  const thisYear = page.getByRole("region", { name: `Budget ${year}` });
+  await expect(thisYear.getByRole("button", { name: "Rulla på Bredband" })).toHaveCount(0); // redan utlagd
+  await thisYear.getByRole("button", { name: "Rulla på Hyra" }).click();
+  await d.getByLabel("Till och med").selectOption(String(year + 2));
+  await d.getByRole("button", { name: `Rulla på till ${year + 2}` }).click();
+  await expect(d).toBeHidden();
+  const nav = page.getByRole("navigation", { name: "Välj period" });
+  await nav.getByRole("link", { name: `Visa ${year + 2}` }).click();
+  await expect(page.getByRole("region", { name: `Budget ${year + 2}` }).getByLabel("Hyra, December")).toHaveValue(/^8\s000$/);
+  await nav.getByRole("link", { name: `Visa ${year + 3}` }).click();
+  await expect(page.getByRole("region", { name: `Budget ${year + 3}` }).getByLabel("Bredband, Januari")).toHaveValue("400");
+  await expect(page.getByLabel("Hyra, Januari")).toHaveCount(0);
+
+  // Samma sak går att göra från månaden.
+  await open(page, year, 12);
+  await page.getByRole("button", { name: /Ändra Hyra/ }).click();
+  await d.getByRole("button", { name: "Rulla på i upp till tio år" }).click();
+  await expect(d.getByText(`inlagd till december ${year + 2}`)).toBeVisible();
+  await d.getByRole("button", { name: `Rulla på till ${last}` }).click();
+  await expect(d).toBeHidden();
+
+  // Och flera på en gång under årets tabell.
+  await page.getByRole("link", { name: "År", exact: true }).click();
+  await page.getByRole("button", { name: "Rulla på flera räkningar" }).click();
+  await expect(d.getByLabel(/^Upprepa/)).toHaveCount(1);
   await d.getByLabel("Upprepa Julklappar").selectOption("YEAR");
-  await d.getByRole("button", { name: "Rulla på 2 av 2" }).click();
+  await d.getByRole("button", { name: "Rulla på 1 av 1" }).click();
   await expect(d).toBeHidden();
 
   const table = page.getByRole("region", { name: "Tio år framåt" });
@@ -76,4 +99,16 @@ test("tio år framåt: räkningar rullas på, lönen höjs, och allt går att ä
   await gross(page, 51_500);
   await open(page, last, 12);
   await expect(page.getByRole("button", { name: /Ändra Hyra, 9\s000 kr/ })).toBeVisible();
+
+  // En räkning som kommer en gång om året och redan når sista året har inget kvar att rulla på.
+  await open(page, year, 1);
+  await page.getByRole("button", { name: "Lägg till utgift" }).click();
+  await form.getByLabel("Namn").fill("Bilskatt");
+  await form.getByLabel("Belopp").fill("1 800");
+  await form.getByLabel("Upprepa").selectOption("YEAR");
+  await form.getByRole("button", { name: "Lägg till" }).click();
+  await expect(page.getByRole("button", { name: "Ändra Bilskatt" })).toBeVisible();
+  await page.getByRole("link", { name: "År", exact: true }).click();
+  await expect(thisYear.getByLabel("Bilskatt, Januari")).toHaveValue(/^1\s800$/);
+  await expect(page.getByRole("button", { name: "Rulla på Bilskatt" })).toHaveCount(0);
 });

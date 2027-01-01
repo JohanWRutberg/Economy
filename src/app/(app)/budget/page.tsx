@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { AddItem, CopyMonth, ItemList } from "@/components/budget/items";
 import { AddLoan } from "@/components/budget/loan";
 import { DecadeTable } from "@/components/budget/decade-table";
 import { BudgetNote } from "@/components/budget/note";
 import { PeriodNav } from "@/components/budget/period-nav";
-import { RollForward } from "@/components/budget/roll-forward";
+import { RollAll } from "@/components/budget/roll-forward";
 import { SalaryCard } from "@/components/budget/salary-card";
 import { TogetherMonth } from "@/components/budget/together";
 import { WhoseBudget } from "@/components/budget/whose";
@@ -12,14 +13,30 @@ import { YearTable } from "@/components/budget/year-table";
 import { NotShared, PageHeader, Tabs } from "@/components/shell/page";
 import { toRows } from "@/lib/budget";
 import { formatKr } from "@/lib/money";
-import { MAX_YEAR, MONTHS, periodFrom, periodHref, shift, today } from "@/lib/period";
-import { YEARS_AHEAD } from "@/lib/repeat";
+import { MONTHS, periodFrom, periodHref, shift, today } from "@/lib/period";
+import { yearsAhead } from "@/lib/repeat";
 import { listMunicipalities, taxYearFor } from "@/lib/tax";
-import { getPartners, getViewYear } from "@/server/budget";
-import { resolveBudget } from "@/server/friends";
+import { getPartners, getRollable, getViewYear } from "@/server/budget";
+import { type BudgetView, resolveBudget } from "@/server/friends";
 import { requireUser } from "@/server/session";
 
 export const metadata: Metadata = { title: "Budget" };
+
+/** Ett år per rad under årets tabell, så att man ser vart det är på väg. */
+async function Decade({ view, years, current }: { view: BudgetView; years: number[]; current: number }) {
+  const all = await Promise.all(years.map((y) => getViewYear(view, y)));
+  const last = years.at(-1)!;
+  const taxYear = taxYearFor(last).year;
+  return (
+    <section aria-labelledby="tio" className="card mt-5 min-w-0">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
+        <div><h2 id="tio" className="text-2xl">Tio år framåt</h2><p className="mt-1 max-w-prose text-muted">En uppskattning utifrån det som är inlagt. Räkningar som slutar tidigare saknas i åren efter. {taxYear < last && `Skatten räknas med ${taxYear} års tabeller.`}</p></div>
+        {!view.readOnly && <RollAll />}
+      </div>
+      <DecadeTable years={all.map((y) => y.months)} current={current} extra={view.extra} />
+    </section>
+  );
+}
 
 export default async function BudgetPage({ searchParams }: PageProps<"/budget">) {
   const [me, params] = await Promise.all([requireUser(), searchParams]);
@@ -29,52 +46,34 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   const now = today();
   const period = periodFrom(params, now);
   const yearView = params.vy === "ar";
-  const decadeView = params.vy === "10ar";
-  const vy = yearView ? "ar" : decadeView ? "10ar" : undefined;
-  const lastYear = Math.min(MAX_YEAR, now.year + YEARS_AHEAD - 1);
+  const vy = yearView ? "ar" : undefined;
+  const years = yearsAhead(now.year);
   const { months, people } = await getViewYear(view, period.year);
   const m = months[period.month - 1];
 
   const header = (
     <>
       <WhoseBudget meId={me.id} view={view} base="/budget" period={period} vy={vy} />
-      <PageHeader title={decadeView ? "Tio år framåt" : yearView ? `Budget ${period.year}` : `${MONTHS[period.month - 1]} ${period.year}`}>
+      <PageHeader title={yearView ? `Budget ${period.year}` : `${MONTHS[period.month - 1]} ${period.year}`}>
         <Tabs label="Välj vy" items={[
           { label: "Månad", active: !vy, href: periodHref("/budget", period, extra) },
           { label: "År", active: yearView, href: periodHref("/budget", period, { ...extra, vy: "ar" }) },
-          { label: "10 år", active: decadeView, href: periodHref("/budget", period, { ...extra, vy: "10ar" }) },
         ]} />
       </PageHeader>
-      {!decadeView && <div className="mb-5"><PeriodNav base="/budget" period={period} now={now} months={!yearView} extra={{ ...extra, vy }} /></div>}
+      <div className="mb-5"><PeriodNav base="/budget" period={period} now={now} months={!yearView} years={years} extra={{ ...extra, vy }} /></div>
     </>
   );
 
-  if (decadeView) {
-    const years = await Promise.all(Array.from({ length: lastYear - now.year + 1 }, (_, i) => getViewYear(view, now.year + i)));
-    const taxYear = taxYearFor(lastYear).year;
-    return (
-      <>
-        {header}
-        <section className="card min-w-0">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-            <p className="max-w-prose text-muted">En uppskattning utifrån det som är inlagt. Räkningar som slutar tidigare saknas i åren efter. {taxYear < lastYear && `Skatten räknas med ${taxYear} års tabeller. `}Välj ett år för att se och ändra det.</p>
-            {!readOnly && <RollForward until={lastYear} />}
-          </div>
-          <DecadeTable years={years.map((y) => y.months)} extra={extra} />
-        </section>
-      </>
-    );
-  }
-
   if (yearView) {
     const previous = months.some((x) => x.expenses.length) ? null : (await getViewYear(view, period.year - 1)).months[11];
+    const rollable = readOnly ? [] : await getRollable(me.id, years.at(-1)!);
     return (
       <>
         {header}
-        {!readOnly && <div className="mb-4"><RollForward until={lastYear} /></div>}
-        <YearTable year={period.year} now={now} readOnly={readOnly} extra={extra} incomes={toRows(months, "INCOME")} expenses={toRows(months, "EXPENSE")}
+        <YearTable year={period.year} now={now} readOnly={readOnly} extra={extra} rollable={rollable} incomes={toRows(months, "INCOME")} expenses={toRows(months, "EXPENSE")}
           canCopy={Boolean(previous && previous.expenses.length + previous.incomes.length)}
           months={months.map(({ month, net, income, spent, left }) => ({ month, net, income, spent, left }))} />
+        <Suspense fallback={<p role="status" className="card mt-5 text-muted">Räknar på tio år …</p>}><Decade view={view} years={years} current={period.year} /></Suspense>
       </>
     );
   }

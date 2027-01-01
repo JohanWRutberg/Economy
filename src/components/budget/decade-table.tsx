@@ -7,7 +7,7 @@ import { periodHref } from "@/lib/period";
 const kr = (ore: number) => formatNumber(Math.round(ore / 100) * 100);
 
 /** Ett år per rad, så att man ser vart ekonomin är på väg. */
-export function DecadeTable({ years, extra }: { years: MonthSummary[][]; extra?: Record<string, string | undefined> }) {
+export function DecadeTable({ years, current, extra }: { years: MonthSummary[][]; current: number; extra?: Record<string, string | undefined> }) {
   const num = "num py-3 pl-2 text-right sm:pl-6";
   const head = "py-2 pl-2 text-right font-medium sm:pl-6";
   return (
@@ -20,8 +20,8 @@ export function DecadeTable({ years, extra }: { years: MonthSummary[][]; extra?:
             const sum = (f: (m: MonthSummary) => number) => months.reduce((n, m) => n + f(m), 0);
             const left = sum((m) => m.left);
             return (
-              <tr key={year}>
-                <th scope="row" className="font-semibold"><Link href={periodHref("/budget", { year, month: 1 }, { ...extra, vy: "ar" })} className="inline-flex min-h-11 items-center text-brand underline underline-offset-4">{year}</Link></th>
+              <tr key={year} className={cn(year === current && "bg-brand/8")}>
+                <th scope="row" className="font-semibold"><Link href={periodHref("/budget", { year, month: 1 }, { ...extra, vy: "ar" })} aria-current={year === current ? "page" : undefined} className="inline-flex min-h-11 items-center text-brand underline underline-offset-4">{year}</Link></th>
                 <td className={num}>{kr(sum((m) => m.income))}</td><td className={num}>{kr(sum((m) => m.spent))}</td><td className={num}>{kr(sum((m) => m.byCategory.lan))}</td>
                 <td className={cn(num, "font-semibold", left < 0 ? "text-neg" : "text-pos")}>{kr(left)}</td><td className={cn(num, "hidden sm:table-cell", left < 0 && "text-neg")}>{kr(left / 12)}</td>
               </tr>

@@ -5,8 +5,8 @@ import type { Item } from "@/lib/budget";
 import { categoryColor, categoryName, EXPENSE_CATEGORIES, guessCategory, INCOME_CATEGORY } from "@/lib/categories";
 import { cn } from "@/lib/cn";
 import { formatKr, formatNumber, parseKr } from "@/lib/money";
-import { clampDay, MAX_YEAR, MONTHS, type Period } from "@/lib/period";
-import { YEARS_AHEAD } from "@/lib/repeat";
+import { clampDay, MONTHS, type Period } from "@/lib/period";
+import { yearsAhead } from "@/lib/repeat";
 import { type Sort, sortItems, SORTS } from "@/lib/sort";
 import { copyPreviousMonth, createItem, deleteItem, setPaid, updateItem } from "@/server/budget-actions";
 import { Button } from "../ui/button";
@@ -15,6 +15,7 @@ import { Segmented, SelectField, TextField } from "../ui/form";
 import { useAction } from "../use-action";
 import { EditLoan, LoanForm } from "./loan";
 import { noShare, type Partner, ReceivedItem, ShareFields, shareInput, shareOf, whole } from "./share";
+import { RollForm } from "./roll-forward";
 import { useSort } from "./use-sort";
 
 type Kind = Item["kind"];
@@ -40,7 +41,7 @@ export function AddItem({ kind, period, partners = [] }: { kind: Kind; period: P
   const [pending, run] = useAction();
   const [open, setOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const empty = { name: "", amount: "", category: income ? INCOME_CATEGORY : "ovrigt", dueDay: "", repeat: "once" };
+  const empty = { name: "", amount: "", category: income ? INCOME_CATEGORY : "ovrigt", dueDay: "", repeat: "ONCE", untilYear: yearsAhead(period.year).at(-1)! };
   const [f, setF] = useState(empty);
   const [chosen, setChosen] = useState(false);
   const [share, setShare] = useState(noShare);
@@ -54,7 +55,7 @@ export function AddItem({ kind, period, partners = [] }: { kind: Kind; period: P
       run(() => createItem({ ...f, ...shareInput(share), kind, ...period, dueDay: f.dueDay ? Number(f.dueDay) : null }), {
         done: `${f.name.trim()} är tillagd.`,
         onError: (r) => setErrors(r.fields ?? {}),
-        onOk: () => { setErrors({}); setF({ ...empty, repeat: f.repeat }); setChosen(false); setShare(noShare); nameInput.current?.querySelector("input")?.focus(); },
+        onOk: () => { setErrors({}); setF({ ...empty, repeat: f.repeat, untilYear: f.untilYear }); setChosen(false); setShare(noShare); nameInput.current?.querySelector("input")?.focus(); },
       });
     }}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -64,11 +65,11 @@ export function AddItem({ kind, period, partners = [] }: { kind: Kind; period: P
         {!income && <CategorySelect value={f.category} onChange={(category) => { setChosen(true); set({ category }); }} />}
         <DaySelect label={income ? "Kommer in" : "Förfaller"} value={f.dueDay} onChange={(dueDay) => set({ dueDay })} />
         <SelectField label="Upprepa" value={f.repeat} onChange={(e) => set({ repeat: e.target.value })}>
-          <option value="once">Bara i {MONTHS[period.month - 1].toLowerCase()}</option>
-          {period.month < 12 && <option value="year">Varje månad till och med december</option>}
-          <option value="24">Varje månad i två år</option>
-          <option value="10y">Varje månad i tio år, till december {Math.min(MAX_YEAR, period.year + YEARS_AHEAD - 1)}</option>
+          <option value="ONCE">Bara i {MONTHS[period.month - 1].toLowerCase()}</option>
+          <option value="MONTH">Varje månad</option>
+          <option value="YEAR">En gång om året, i {MONTHS[period.month - 1].toLowerCase()}</option>
         </SelectField>
+        {f.repeat !== "ONCE" && <SelectField label="Till och med" value={f.untilYear} onChange={(e) => set({ untilYear: Number(e.target.value) })}>{yearsAhead(period.year).map((y) => <option key={y} value={y}>December {y}</option>)}</SelectField>}
       </div>
       {!income && <ShareFields partners={partners} value={share} onChange={setShare} amount={parseKr(f.amount)} error={errors.ownerPercent} />}
       <div className="flex flex-wrap gap-2">
@@ -86,26 +87,32 @@ function EditItem({ item, partners, onDone }: { item: Item; partners: Partner[];
   const [f, setF] = useState({ name: item.name, amount: formatNumber(item.amount), category: item.category, dueDay: item.dueDay ? String(item.dueDay) : "" });
   const [scope, setScope] = useState<"one" | "forward">("one");
   const [asLoan, setAsLoan] = useState(false);
+  const [rolling, setRolling] = useState(false);
   const [share, setShare] = useState(shareOf(item));
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
   if (asLoan) return <LoanForm period={item} itemId={item.id} submit="Gör om till lån" onDone={onDone} initial={{ name: f.name, dueDay: f.dueDay, mode: "FIXED", payment: f.amount }} />;
   return (
-    <form noValidate className="grid gap-5" onSubmit={(e) => {
-      e.preventDefault();
-      run(() => updateItem({ ...f, ...shareInput(share), id: item.id, scope, dueDay: f.dueDay ? Number(f.dueDay) : null }), { done: "Ändringen är sparad.", onOk: onDone, onError: (r) => setErrors(r.fields ?? {}) });
-    }}>
-      <TextField label="Namn" autoComplete="off" value={f.name} error={errors.name} onChange={(e) => set({ name: e.target.value })} />
-      <TextField label="Belopp" inputMode="decimal" autoComplete="off" value={f.amount} error={errors.amount} onChange={(e) => set({ amount: e.target.value })} />
-      {!income && <CategorySelect value={f.category} onChange={(category) => set({ category })} />}
-      {f.category === "lan" && <button type="button" onClick={() => setAsLoan(true)} className="min-h-8 justify-self-start font-semibold text-brand underline underline-offset-4">Räkna med ränta och amortering</button>}
-      <DaySelect label={income ? "Kommer in" : "Förfaller"} value={f.dueDay} onChange={(dueDay) => set({ dueDay })} />
-      {!income && <ShareFields partners={partners} value={share} onChange={setShare} amount={parseKr(f.amount)} error={errors.ownerPercent} />}
-      <Segmented legend="Gäller för" value={scope} onChange={setScope} options={[{ value: "one", label: MONTHS[item.month - 1] }, { value: "forward", label: `${MONTHS[item.month - 1]} och framåt` }]} />
-      <div className="flex flex-wrap justify-between gap-2">
-        <Button type="submit" disabled={pending}>Spara</Button>
-        <Button variant="danger" disabled={pending} onClick={() => run(() => deleteItem({ id: item.id, scope }), { done: `${item.name} är borttagen.`, onOk: onDone })}><Trash2 />{scope === "one" ? "Ta bort i månaden" : "Ta bort framåt"}</Button>
+    <>
+      <form noValidate className="grid gap-5" onSubmit={(e) => {
+        e.preventDefault();
+        run(() => updateItem({ ...f, ...shareInput(share), id: item.id, scope, dueDay: f.dueDay ? Number(f.dueDay) : null }), { done: "Ändringen är sparad.", onOk: onDone, onError: (r) => setErrors(r.fields ?? {}) });
+      }}>
+        <TextField label="Namn" autoComplete="off" value={f.name} error={errors.name} onChange={(e) => set({ name: e.target.value })} />
+        <TextField label="Belopp" inputMode="decimal" autoComplete="off" value={f.amount} error={errors.amount} onChange={(e) => set({ amount: e.target.value })} />
+        {!income && <CategorySelect value={f.category} onChange={(category) => set({ category })} />}
+        {f.category === "lan" && <button type="button" onClick={() => setAsLoan(true)} className="min-h-8 justify-self-start font-semibold text-brand underline underline-offset-4">Räkna med ränta och amortering</button>}
+        <DaySelect label={income ? "Kommer in" : "Förfaller"} value={f.dueDay} onChange={(dueDay) => set({ dueDay })} />
+        {!income && <ShareFields partners={partners} value={share} onChange={setShare} amount={parseKr(f.amount)} error={errors.ownerPercent} />}
+        <Segmented legend="Gäller för" value={scope} onChange={setScope} options={[{ value: "one", label: MONTHS[item.month - 1] }, { value: "forward", label: `${MONTHS[item.month - 1]} och framåt` }]} />
+        <div className="flex flex-wrap justify-between gap-2">
+          <Button type="submit" disabled={pending}>Spara</Button>
+          <Button variant="danger" disabled={pending} onClick={() => run(() => deleteItem({ id: item.id, scope }), { done: `${item.name} är borttagen.`, onOk: onDone })}><Trash2 />{scope === "one" ? "Ta bort i månaden" : "Ta bort framåt"}</Button>
+        </div>
+      </form>
+      <div className="mt-5 border-t pt-4">
+        {rolling ? <><h3 className="mb-4 text-lg">Rulla på i upp till tio år</h3><RollForm seriesId={item.seriesId} onDone={onDone} /></> : <button type="button" onClick={() => setRolling(true)} className="min-h-8 font-semibold text-brand underline underline-offset-4">Rulla på i upp till tio år</button>}
       </div>
-    </form>
+    </>
   );
 }
 

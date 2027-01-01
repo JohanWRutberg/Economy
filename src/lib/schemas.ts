@@ -43,15 +43,14 @@ const sharing = {
   ownerPercent: z.int("Skriv en andel mellan 1 och 99 procent.").min(1, "Skriv en andel mellan 1 och 99 procent.").max(99, "Skriv en andel mellan 1 och 99 procent."),
 };
 
-export const createItem = z.object({ ...itemFields, ...sharing, kind: z.enum(["INCOME", "EXPENSE"]), year, month, repeat: z.enum(["once", "year", "24", "10y"]) });
+export const createItem = z.object({ ...itemFields, ...sharing, kind: z.enum(["INCOME", "EXPENSE"]), year, month, repeat: z.enum(["ONCE", "MONTH", "YEAR"]), untilYear: year });
 export const updateItem = z.object({ ...itemFields, ...sharing, id, scope });
 export const shareItem = z.object({ ...sharing, id });
 export const deleteItem = z.object({ id, scope });
 export const setPaid = z.object({ id, paid: z.boolean() });
 export const setCell = z.object({ seriesId: id, year, month, amount: z.union([z.literal("").transform(() => null), amount]) });
-export const fillRow = z.object({ seriesId: id, year });
-export const rollForward = z.object({ series: z.array(z.object({ seriesId: id, repeat: z.enum(["MONTH", "YEAR"]) })).min(1, "Välj minst en räkning.").max(500) });
-export const nothing = z.undefined();
+export const rollForward = z.object({ series: z.array(z.object({ seriesId: id, repeat: z.enum(["MONTH", "YEAR"]) })).min(1, "Välj minst en räkning.").max(500), untilYear: year });
+export const repeatable = z.object({ seriesId: id.nullable() });
 export const period = z.object({ year, month });
 export const onlyYear = z.object({ year });
 

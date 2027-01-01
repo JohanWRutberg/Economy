@@ -1,4 +1,4 @@
-import { fromIndex, type Period, toIndex } from "./period";
+import { fromIndex, MAX_YEAR, type Period, toIndex } from "./period";
 
 /** MONTH: varje månad med det senaste beloppet. YEAR: samma månader och belopp som det senaste året. */
 export type Repeat = "MONTH" | "YEAR";
@@ -6,6 +6,7 @@ type Row = Period & { amount: number };
 
 /** Så många år visas och rullas räkningar på, det här året inräknat. */
 export const YEARS_AHEAD = 10;
+export const yearsAhead = (from: number) => Array.from({ length: YEARS_AHEAD }, (_, i) => from + i).filter((y) => y <= MAX_YEAR);
 
 /** Det senaste året, räknat bakåt från sista raden. */
 const lastYear = (rows: Row[]) => rows.filter((r) => toIndex(r) > toIndex(rows.at(-1)!) - 12);

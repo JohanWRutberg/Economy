@@ -61,3 +61,9 @@ export async function getPartners(userId: string, { year, month }: Period) {
   const mine = (await incomes(userId, year))[month - 1];
   return Promise.all(household.map(async (p, i) => ({ id: p.id, short: short[i], myIncome: mine, theirIncome: (await incomes(p.id, year))[month - 1] })));
 }
+
+/** Mina räkningar och inkomster som inte når fram till det givna året. Lån är redan utlagda till sista betalningen. */
+export async function getRollable(userId: string, untilYear: number) {
+  const last = await db.budgetItem.findMany({ where: { userId, loanId: null }, distinct: ["seriesId"], orderBy: [{ year: "desc" }, { month: "desc" }], select: { seriesId: true, year: true } });
+  return last.filter((r) => r.year < untilYear).map((r) => r.seriesId);
+}
