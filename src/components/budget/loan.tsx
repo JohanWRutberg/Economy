@@ -50,7 +50,7 @@ export function LoanForm({ period, itemId, initial, submit, onDone }: { period: 
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Kvar att betala" inputMode="decimal" autoComplete="off" placeholder="120 000" value={v.debt} onChange={(e) => set({ debt: e.target.value })} error={errors.debt} hint="Skulden just nu, utan kommande ränta." />
-        <TextField label="Årsränta i procent" inputMode="decimal" autoComplete="off" placeholder="5,95" value={v.rate} onChange={(e) => set({ rate: e.target.value })} error={errors.rate} hint="Räntan, inte den effektiva räntan." />
+        <TextField label="Nominell årsränta i procent" inputMode="decimal" autoComplete="off" placeholder="5,95" value={v.rate} onChange={(e) => set({ rate: e.target.value })} error={errors.rate} hint="Står som nominell ränta hos banken. Inte den effektiva." />
       </div>
       <SelectField label="Så betalar du" value={v.mode} onChange={(e) => set({ mode: e.target.value as Values["mode"] })}
         hint={v.mode === "ANNUITY" || v.mode === "FIXED" ? "Annuitetslån: samma summa varje månad. Först är mest ränta, mot slutet mest amortering." : "Rak amortering: du amorterar lika mycket varje månad. Räntan sjunker, så summan blir lägre med tiden."}>
