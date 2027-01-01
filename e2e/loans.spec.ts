@@ -34,6 +34,14 @@ test("lånesidan: lägg till, ändra ränta och betala extra i valfri ordning, o
   await addLoan(page, { name: "Billånet", kind: "Billån", debt: "12 000", rate: "12", repay: "1 000" });
   await expect(page.getByText(`Färdigbetalt ${monthFromNow(11).label}`)).toBeVisible();
 
+  // Amortering och ränta var för sig: den här månaden, och allt som är kvar.
+  const top = page.getByRole("region", { name: "Kvar att betala" });
+  await expect(top).toContainText(/Amortering i \S+1\s000 kr/);
+  await expect(top).toContainText(/Ränta i \S+120 kr/);
+  const parts = page.getByRole("region", { name: "Amortering och ränta" });
+  await expect(parts.getByRole("row", { name: /^Amortering/ })).toHaveText(/12\s000 kr12\s000 kr$/);
+  await expect(parts.getByRole("row", { name: /^Ränta/ })).toHaveText(/780 kr780 kr$/);
+
   // Samma belopp ligger direkt bland utgifterna, även kommande månader.
   await page.goto(budget(0));
   await expect(page.getByRole("button", { name: /Ändra Billånet, 1\s120 kr/ })).toBeVisible();
@@ -133,6 +141,9 @@ test("lån delas med en vän: syns, räknas ihop och går inte att ändra", asyn
   await expect(bo.page.getByRole("button", { name: "Lägg till lån" })).toHaveCount(0);
   await bo.page.getByRole("link", { name: "Tillsammans" }).click();
   await expect(bo.page.getByRole("region", { name: "Kvar att betala" })).toContainText(/2\s010\s000 kr/);
+  // Bådas lån ihop: 1 000 kr amortering och 5 000 + 150 kr ränta. Bolånet har inget slut, så bara ett år visas.
+  await expect(bo.page.getByRole("region", { name: "Kvar att betala" })).toContainText(/Amortering i \S+1\s000 kr.*Ränta i \S+5\s150 kr/);
+  await expect(bo.page.getByRole("columnheader", { name: "Tills allt är betalt" })).toHaveCount(0);
   await bo.page.getByRole("region", { name: "Lånen" }).getByRole("link", { name: /Bolånet/ }).click();
   await expect(bo.page.getByText("Det här delar Alva med dig")).toBeVisible();
   await expect(bo.page.getByRole("button", { name: /^Ändra/ })).toHaveCount(0);

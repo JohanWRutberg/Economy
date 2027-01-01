@@ -9,7 +9,7 @@ import { NotShared, PageHeader } from "@/components/shell/page";
 import { DebtChart } from "@/components/stats/charts";
 import { buttonClass } from "@/components/ui/button";
 import { Guilloche } from "@/components/ui/guilloche";
-import { combinePlans, loanKindName } from "@/lib/loan";
+import { combinePlans, loanKindName, type PlanMonth } from "@/lib/loan";
 import { formatKr, formatRate, formatRounded } from "@/lib/money";
 import { isSame, label, MAX_YEAR, MONTHS, type Period, periodHref, toIndex, today } from "@/lib/period";
 import { getYear } from "@/server/budget";
@@ -41,9 +41,18 @@ export default async function LoansPage({ searchParams }: PageProps<"/lan">) {
   const ahead = months.filter((m) => toIndex(m) >= toIndex(now));
   const endless = full.find((l) => l.endless);
   const last = full.every((l) => l.done) ? full.map((l) => l.done!).reduce((a: Period, b) => (toIndex(b) > toIndex(a) ? b : a), now) : null;
+  // Amortering och ränta var för sig. Det som redan är betalt den här månaden räknas inte som kvar.
+  const split = (list: PlanMonth[]) => ({ repaid: sum(list, (m) => m.repaid), interest: sum(list, (m) => m.interest), fee: sum(list, (m) => m.amount - m.interest - m.repaid), amount: sum(list, (m) => m.amount) });
+  const left = full.map((l) => l.months.filter((m) => toIndex(m) > toIndex(now) || (isSame(m, now) && !m.paid)));
+  const thisMonth = split(ahead.filter((m) => isSame(m, now)));
+  const nextYear = split(left.flatMap((list, i) => list.filter((m) => toIndex(m) < toIndex(now) + (full[i].months.some((x) => isSame(x, now) && x.paid) ? 13 : 12))));
+  const whole = endless ? null : split(left.flat());
+  const parts = [["repaid", "Amortering"], ["interest", "Ränta"], ...(nextYear.fee || whole?.fee ? [["fee", "Avgifter"] as const] : [])] as [keyof typeof thisMonth, string][];
   const facts = [
     { label: `Att betala i ${month}`, value: formatRounded(sum(due, (l) => l.payment)) },
-    { label: "Ränta kommande 12 månader", value: formatRounded(sum(ahead.slice(0, 12), (m) => m.interest)) },
+    { label: `Amortering i ${month}`, value: formatRounded(thisMonth.repaid) },
+    { label: `Ränta i ${month}`, value: formatRounded(thisMonth.interest) },
+    ...(thisMonth.fee ? [{ label: `Avgifter i ${month}`, value: formatRounded(thisMonth.fee) }] : []),
     { label: full.length > 1 ? "Alla lån är betalda" : "Lånet är betalt", value: last ? label(last).toLowerCase() : "Inget slutdatum" },
   ];
 
@@ -67,6 +76,17 @@ export default async function LoansPage({ searchParams }: PageProps<"/lan">) {
               <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-3">{facts.map((f) => <div key={f.label}><dt className="text-note-muted">{f.label}</dt><dd className="num text-lg font-semibold">{f.value}</dd></div>)}</dl>
               {!view.readOnly && <p className="mt-5 text-note-muted">Betalningarna ligger bland dina utgifter i budgeten, varje månad. <Link href={periodHref("/budget", now)} className="inline-flex items-center gap-1 font-semibold text-note-ink underline underline-offset-4">Öppna {month}<ArrowRight className="size-4" /></Link></p>}
             </div>
+          </section>}
+
+          {full.length > 0 && <section aria-labelledby="delar" className="card mt-5">
+            <h2 id="delar" className="text-2xl">Amortering och ränta</h2>
+            <p className="mt-1 text-muted">{together ? "Det ni har" : view.readOnly ? "Det som är" : "Det du har"} kvar att betala{full.length > 1 ? " på alla lån ihop" : ""}.</p>
+            <table className="mt-3 w-full text-left">
+              <thead className="text-sm text-muted"><tr className="align-bottom"><th className="py-2 font-medium"><span className="sr-only">Del</span></th><th scope="col" className="py-2 pl-3 text-right font-medium">Kommande 12 månader</th>{whole && <th scope="col" className="py-2 pl-3 text-right font-medium">Tills allt är betalt</th>}</tr></thead>
+              <tbody className="divide-y border-t">{parts.map(([key, name]) => <tr key={key}><th scope="row" className="py-3 font-medium">{name}</th><td className="num pl-3 text-right font-semibold sm:text-lg">{formatRounded(nextYear[key])}</td>{whole && <td className="num pl-3 text-right font-semibold sm:text-lg">{formatRounded(whole[key])}</td>}</tr>)}</tbody>
+              <tfoot className="border-t-2 text-muted"><tr><th scope="row" className="py-3 font-medium">Totalt</th><td className="num pl-3 text-right">{formatRounded(nextYear.amount)}</td>{whole && <td className="num pl-3 text-right">{formatRounded(whole.amount)}</td>}</tr></tfoot>
+            </table>
+            {endless && <p className="mt-2 text-sm text-muted">{endless.name} har inget slutdatum, så räntan går inte att räkna ihop ända till slutet.</p>}
           </section>}
 
           <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
