@@ -28,6 +28,9 @@ export type SalaryRow = Period & {
   parish: string | null;
   churchMember: boolean;
   senior: boolean;
+  /** Höjning per år i hundradels procent, varje raiseMonth */
+  raise: number;
+  raiseMonth: number;
 };
 /** Alla belopp i öre, utom salary som är i hela kronor. */
 export type MonthSummary = Period & {
@@ -49,11 +52,14 @@ export type MonthSummary = Period & {
 
 const sum = (items: Item[]) => items.reduce((n, i) => n + i.amount, 0);
 
-/** Den lön som gäller en viss månad är den senaste som börjat gälla. */
+/** Hur många gånger lönen har höjts från att den började gälla till och med en månad. */
+export const raisesUntil = (r: SalaryRow, p: Period) => Math.floor((toIndex(p) - r.raiseMonth + 1) / 12) - Math.floor((toIndex(r) - r.raiseMonth + 1) / 12);
+
+/** Den lön som gäller en viss månad är den senaste som börjat gälla, med höjningarna sedan dess inräknade. */
 export function salaryFor(rows: SalaryRow[], p: Period): SalaryRow | null {
   let current: SalaryRow | null = null;
   for (const r of rows) if (toIndex(r) <= toIndex(p) && (!current || toIndex(r) > toIndex(current))) current = r;
-  return current;
+  return current && { ...current, gross: Math.round(current.gross * (1 + current.raise / 10_000) ** raisesUntil(current, p)) };
 }
 
 export function summarize(p: Period, salaries: SalaryRow[], items: Item[]): MonthSummary {

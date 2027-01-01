@@ -11,7 +11,7 @@ import { Dialog } from "../ui/dialog";
 
 /** Hela kronor, så att fem kolumner får plats på en telefon. */
 const kr = (ore: number) => formatNumber(Math.round(ore / 100) * 100);
-const num = "num py-2.5 pl-2 text-right sm:pl-6";
+const num = "num py-2.5 pl-1.5 text-right sm:pl-6";
 const YEARS_SHOWN = 10;
 
 /** Lånet månad för månad, samlat per år. Med editName går månaderna att öppna och ändra. */
@@ -26,7 +26,7 @@ export function PlanTable({ months, now, editName }: { months: PlanMonth[]; now:
   return (
     <>
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-[0.8rem] sm:text-[0.925rem]">
+        <table className="w-full text-left text-xs tracking-tight sm:text-[0.925rem] sm:tracking-normal">
           <thead className="text-muted sm:text-sm">
             <tr>
               <th scope="col" className="py-2 font-medium">Kronor</th>

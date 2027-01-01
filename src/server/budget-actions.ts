@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { type LoanMonth, type LoanTerms, monthlyFor, nextMonth, payoff, schedule, termsFor } from "@/lib/loan";
-import { isSame, MAX_YEAR, type Period, shift, toIndex } from "@/lib/period";
+import { salaryFor } from "@/lib/budget";
+import { isSame, MAX_YEAR, type Period, shift, toIndex, today } from "@/lib/period";
+import { guessRepeat, rollOut, YEARS_AHEAD } from "@/lib/repeat";
 import * as s from "@/lib/schemas";
 import { calculateNet, taxYearFor } from "@/lib/tax";
 import { run, UserError } from "./action";
@@ -32,10 +34,10 @@ async function assertCanShare(userId: string, kind: "INCOME" | "EXPENSE", { shar
 export async function createItem(input: unknown) {
   return run(s.createItem, input, async ({ repeat, year, month, ...item }, user) => {
     await assertCanShare(user.id, item.kind, item);
-    const count = repeat === "once" ? 1 : repeat === "year" ? 13 - month : 24;
+    const count = repeat === "once" ? 1 : repeat === "year" ? 13 - month : repeat === "24" ? 24 : 13 - month + (YEARS_AHEAD - 1) * 12;
     const seriesId = randomUUID();
     await db.budgetItem.createMany({
-      data: Array.from({ length: count }, (_, i) => ({ ...item, ...shift({ year, month }, i), seriesId, userId: user.id })),
+      data: Array.from({ length: count }, (_, i) => ({ ...item, ...shift({ year, month }, i), seriesId, userId: user.id })).filter((r) => r.year <= MAX_YEAR),
     });
   });
 }
@@ -128,6 +130,41 @@ export async function fillRow(input: unknown) {
   });
 }
 
+const decadeEnd = (): Period => ({ year: Math.min(MAX_YEAR, today().year + YEARS_AHEAD - 1), month: 12 });
+
+/** Mina räkningar och inkomster som fortfarande pågår, per serie i datumordning. Lån är redan utlagda och ingår inte. */
+async function ongoingSeries(userId: string) {
+  const rows = await db.budgetItem.findMany({ where: { userId, loanId: null }, orderBy: [{ year: "asc" }, { month: "asc" }] });
+  const series = Map.groupBy(rows, (r) => r.seriesId);
+  const [now, end] = [toIndex(today()), toIndex(decadeEnd())];
+  return [...series.values()].filter((s) => { const last = toIndex(s.at(-1)!); return last >= now && last < end; });
+}
+
+/** Det som går att rulla på, med ett förslag på hur ofta det upprepas. */
+export async function getRepeatable() {
+  return run(s.nothing, undefined, async (_, user) => (await ongoingSeries(user.id)).map((rows) => {
+    const { seriesId, kind, name, amount, year, month } = rows.at(-1)!;
+    return { seriesId, kind, name, amount, last: { year, month }, count: rows.length, repeat: guessRepeat(rows) };
+  }).sort((a, b) => b.kind.localeCompare(a.kind) || a.name.localeCompare(b.name, "sv")), { refresh: false });
+}
+
+/** Lägger ut valda serier till och med december om tio år. Det som redan är ifyllt ändras inte. */
+export async function rollForward(input: unknown) {
+  return run(s.rollForward, input, async ({ series }, user) => {
+    const repeat = new Map(series.map((x) => [x.seriesId, x.repeat]));
+    const chosen = (await ongoingSeries(user.id)).filter((rows) => repeat.has(rows[0].seriesId));
+    if (!chosen.length) throw new UserError("Räkningarna finns inte längre. Ladda om sidan.");
+    await db.budgetItem.createMany({
+      data: chosen.flatMap((rows) => {
+        const last = rows.at(-1)!;
+        const { seriesId, kind, name, category, dueDay } = last;
+        return rollOut(rows, repeat.get(seriesId)!, decadeEnd()).map((r) => ({ ...r, userId: user.id, seriesId, kind, name, category, dueDay, ...sharingOf(last) }));
+      }),
+      skipDuplicates: true,
+    });
+  });
+}
+
 async function copyInto(userId: string, source: Period, targets: Period[]) {
   // Lån är redan utlagda månad för månad och ska inte kopieras.
   const items = await db.budgetItem.findMany({ where: { userId, ...source, loanId: null } });
@@ -167,10 +204,9 @@ export async function saveSalary(input: unknown) {
       } else {
         // Bara den här månaden: låt den tidigare lönen ta vid igen månaden efter.
         const next = shift(here, 1);
-        const previous = rows.filter((r) => toIndex(r) <= toIndex(here)).sort((a, b) => toIndex(b) - toIndex(a))[0];
         if (!rows.some((r) => toIndex(r) === toIndex(next))) {
-          const { gross, municipalityCode, parish, churchMember, senior } = previous ?? { ...data, gross: 0 };
-          await tx.salary.create({ data: { userId: user.id, ...next, gross, municipalityCode, parish, churchMember, senior } });
+          const { gross, municipalityCode, parish, churchMember, senior, raise, raiseMonth } = salaryFor(rows, next) ?? { ...data, gross: 0 };
+          await tx.salary.create({ data: { userId: user.id, ...next, gross, municipalityCode, parish, churchMember, senior, raise, raiseMonth } });
         }
       }
       await tx.salary.upsert({

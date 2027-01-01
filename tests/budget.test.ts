@@ -5,7 +5,7 @@ import { shortNames } from "@/lib/names";
 import { daysIn, payDate, periodFrom, shift, today, weekNumber } from "@/lib/period";
 
 const item = (o: Partial<Item>): Item => ({ id: "x", kind: "EXPENSE", seriesId: "s", year: 2027, month: 1, name: "Hyra", amount: 861_400, category: "boende", dueDay: null, paid: false, loanId: null, interest: null, balance: null, ...o });
-const salary = (o: Partial<SalaryRow>): SalaryRow => ({ year: 2027, month: 1, gross: 40_000, municipalityCode: "0180", parish: null, churchMember: false, senior: false, ...o });
+const salary = (o: Partial<SalaryRow>): SalaryRow => ({ year: 2027, month: 1, gross: 40_000, municipalityCode: "0180", parish: null, churchMember: false, senior: false, raise: 0, raiseMonth: 1, ...o });
 
 describe("månad", () => {
   it("räknar ut vad som är kvar", () => {
@@ -20,6 +20,18 @@ describe("månad", () => {
     expect(salaryFor(rows, { year: 2026, month: 12 })).toBeNull();
     expect(salaryFor(rows, { year: 2027, month: 3 })!.gross).toBe(40_000);
     expect(salaryFor(rows, { year: 2028, month: 1 })!.gross).toBe(42_000);
+  });
+
+  it("höjer lönen varje år, räknat från att den började gälla", () => {
+    const at = (rows: SalaryRow[], year: number, month: number) => salaryFor(rows, { year, month })!.gross;
+    const rows = [salary({ raise: 200 })];
+    expect([at(rows, 2027, 1), at(rows, 2027, 12), at(rows, 2028, 1), at(rows, 2036, 12)]).toEqual([40_000, 40_000, 40_800, Math.round(40_000 * 1.02 ** 9)]);
+    // Aprilhöjning: samma år om lönen började gälla före april, annars nästa.
+    expect([at([salary({ raise: 250, raiseMonth: 4 })], 2027, 3), at([salary({ raise: 250, raiseMonth: 4 })], 2027, 4)]).toEqual([40_000, 41_000]);
+    expect([at([salary({ month: 4, raise: 250, raiseMonth: 4 })], 2027, 4), at([salary({ month: 4, raise: 250, raiseMonth: 4 })], 2028, 4)]).toEqual([40_000, 41_000]);
+    // En ny lön tar över, och höjningen räknas från den.
+    const changed = [...rows, salary({ year: 2029, month: 6, gross: 50_000, raise: 100 })];
+    expect([at(changed, 2029, 5), at(changed, 2029, 6), at(changed, 2030, 1)]).toEqual([41_616, 50_000, 50_500]);
   });
 
   it("samlar en serie på en rad i årsvyn", () => {

@@ -79,6 +79,9 @@ test("ingen kommer åt någon annans uppgifter genom att förfalska anropen", as
     await expect.poll(() => calls.length).toBeGreaterThan(sent);
   }
   await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: /^Rulla på räkningar/ }).click();
+  await d.getByLabel("Upprepa Min räkning").selectOption("YEAR");
+  await submit("Rulla på 1 av 1");
   await page.goto("/budget");
   await open("Min räkning");
   await submit("Ta bort i månaden");
@@ -88,8 +91,8 @@ test("ingen kommer åt någon annans uppgifter genom att förfalska anropen", as
   // Samma anrop igen, men med Agnes id:n. En gång som Birger och en gång utan inloggning.
   const swap = (body: string) => [[boLoan.id, annaLoan.id], [boLoan.seriesId, annaLoan.seriesId], [boLoan.loanId, annaLoan.loanId], [boItem.id, annaItem.id], [boItem.seriesId, annaItem.seriesId]].reduce((s, [mine, hers]) => s.replaceAll(mine, hers), body);
   const forged = calls.map((r) => ({ url: r.url(), action: r.headers()["next-action"], tree: r.headers()["next-router-state-tree"], own: r.postData() ?? "" })).filter((c) => swap(c.own) !== c.own);
-  // Hämta, betala extra, ränta, villkor, betald, ändra, cell och ta bort är olika åtgärder.
-  expect(new Set(forged.map((c) => c.action)).size).toBeGreaterThanOrEqual(8);
+  // Hämta, betala extra, ränta, villkor, betald, ändra, cell, rulla på och ta bort är olika åtgärder.
+  expect(new Set(forged.map((c) => c.action)).size).toBeGreaterThanOrEqual(9);
   const stranger = await visitor(browser);
   for (const client of [page, stranger])
     for (const c of forged) {

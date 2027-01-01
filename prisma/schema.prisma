@@ -128,6 +128,9 @@ model Salary {
   churchMember     Boolean @default(false)
   /// Fyllt 66 år vid årets ingång
   senior           Boolean @default(false)
+  /// Uppskattad höjning per år i hundradels procent, 2 % = 200. Räknas ut när budgeten visas, från och med nästa raiseMonth.
+  raise            Int     @default(0)
+  raiseMonth       Int     @default(1)
 
   @@unique([userId, year, month])
 }

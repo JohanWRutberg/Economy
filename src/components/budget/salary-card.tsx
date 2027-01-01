@@ -2,8 +2,8 @@
 import { Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { SalaryRow } from "@/lib/budget";
-import { formatNumber, formatRounded } from "@/lib/money";
-import { label, type Period } from "@/lib/period";
+import { formatNumber, formatRate, formatRounded } from "@/lib/money";
+import { label, MONTHS, type Period } from "@/lib/period";
 import type { NetSalary } from "@/lib/tax";
 import { previewSalary, saveSalary } from "@/server/budget-actions";
 import { Button } from "../ui/button";
@@ -39,6 +39,7 @@ export function SalaryCard({ period, salary, row, municipalities, readOnly }: Pr
       {salary ? (
         <>
           <Breakdown net={salary} />
+          {row && row.raise > 0 && <p className="mt-3 text-sm text-muted">Uppskattat: lönen höjs med {formatRate(row.raise)} varje {MONTHS[row.raiseMonth - 1].toLowerCase()} efter {label(row).toLowerCase()}.{!readOnly && " Blev det något annat ändrar du lönen från den månaden."}</p>}
           <details className="mt-3 text-sm">
             <summary className="min-h-8 font-medium text-brand">Så räknas skatten</summary>
             <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-muted">
@@ -67,6 +68,8 @@ function SalaryForm({ period, row, municipalities, onDone }: { period: Period; r
   const [parish, setParish] = useState(row?.parish ?? null);
   const [churchMember, setChurch] = useState(row?.churchMember ?? false);
   const [senior, setSenior] = useState(row?.senior ?? false);
+  const [raise, setRaise] = useState(row ? String(row.raise / 100).replace(".", ",") : "2");
+  const [raiseMonth, setRaiseMonth] = useState(row?.raiseMonth ?? 1);
   const [scope, setScope] = useState<"forward" | "one">("forward");
   const [preview, setPreview] = useState<{ net: NetSalary; parishes: [string, number][] } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -89,7 +92,7 @@ function SalaryForm({ period, row, municipalities, onDone }: { period: Period; r
     <form noValidate className="grid gap-5" onSubmit={(e) => {
       e.preventDefault();
       if (!Number.isInteger(grossNumber)) return setErrors({ gross: "Skriv lönen i hela kronor, till exempel 38 000." });
-      run(() => saveSalary({ year, month, gross: grossNumber, municipalityCode, parish: churchMember ? (parish ?? preview?.parishes[0]?.[0] ?? null) : null, churchMember, senior, scope }), { done: "Lönen är sparad.", onOk: onDone, onError: (r) => setErrors(r.fields ?? {}) });
+      run(() => saveSalary({ year, month, gross: grossNumber, municipalityCode, parish: churchMember ? (parish ?? preview?.parishes[0]?.[0] ?? null) : null, churchMember, senior, raise: raise.trim() || "0", raiseMonth, scope }), { done: "Lönen är sparad.", onOk: onDone, onError: (r) => setErrors(r.fields ?? {}) });
     }}>
       <TextField label="Bruttolön per månad" inputMode="numeric" autoComplete="off" autoFocus placeholder="38 000" value={gross} onChange={(e) => setGross(e.target.value)} error={errors.gross} hint="Lönen före skatt." />
       <SelectField label="Kommun" value={municipalityCode} onChange={(e) => { setMunicipality(e.target.value); setParish(null); }} error={errors.municipalityCode} hint="Där du var folkbokförd den 1 november året innan.">
@@ -108,6 +111,14 @@ function SalaryForm({ period, row, municipalities, onDone }: { period: Period; r
       </div>
       <div aria-live="polite" className="rounded-2xl bg-sunken p-4">{net && net.gross > 0 ? <Breakdown net={net} /> : <p className="text-muted">Fyll i lön och kommun så ser du nettolönen här.</p>}</div>
       <Segmented legend="Lönen gäller" value={scope} onChange={setScope} options={[{ value: "forward", label: "Från och med nu" }, { value: "one", label: "Bara den här månaden" }]} />
+      {scope === "forward" && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField label="Löneökning per år, i procent" inputMode="decimal" autoComplete="off" placeholder="2" value={raise} onChange={(e) => setRaise(e.target.value)} error={errors.raise} hint="En uppskattning. Skriv 0 om du inte vill räkna med någon." />
+          <SelectField label="Lönen höjs i" value={raiseMonth} onChange={(e) => setRaiseMonth(Number(e.target.value))} hint={`Första gången ${MONTHS[raiseMonth - 1].toLowerCase()} ${raiseMonth > month ? year : year + 1}.`}>
+            {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+          </SelectField>
+        </div>
+      )}
       <Button type="submit" disabled={pending}>{pending ? "Sparar …" : "Spara lönen"}</Button>
     </form>
   );

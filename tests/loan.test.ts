@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { combinePlans, debtNow, type LoanHistory, monthlyFor, nextMonth, payoff, planMonths, schedule, termsFor } from "@/lib/loan";
+import { combinePlans, debtNow, groupLoans, type LoanHistory, monthlyFor, nextMonth, payoff, planMonths, schedule, termsFor } from "@/lib/loan";
 import { shift } from "@/lib/period";
 
 const debt = 10_000_000; // 100 000 kr
@@ -78,6 +78,13 @@ describe("ändringar på ett lån", () => {
     expect(debtNow(plan, jan)).toBe(11_900_000);
     expect(debtNow(plan, { year: 2027, month: 2 })).toBe(11_900_000);
     expect(debtNow(plan, { year: 2040, month: 1 })).toBe(0);
+  });
+
+  it("bolån visas för sig och övriga lån för sig, och en tom grupp är inte med", () => {
+    const names = (kinds: Parameters<typeof groupLoans>[0]) => groupLoans(kinds).map((g) => [g.name, g.loans.map((l) => l.kind)]);
+    expect(names([{ kind: "CAR" }, { kind: "MORTGAGE" }, { kind: "CREDIT_CARD" }])).toEqual([["Bolån", ["MORTGAGE"]], ["Övriga lån", ["CAR", "CREDIT_CARD"]]]);
+    expect(names([{ kind: "OTHER" }])).toEqual([["Övriga lån", ["OTHER"]]]);
+    expect(names([])).toEqual([]);
   });
 
   it("flera lån ihop: summor per månad, också när de är olika långa", () => {

@@ -141,9 +141,23 @@ test("lån delas med en vän: syns, räknas ihop och går inte att ändra", asyn
   await expect(bo.page.getByRole("button", { name: "Lägg till lån" })).toHaveCount(0);
   await bo.page.getByRole("link", { name: "Tillsammans" }).click();
   await expect(bo.page.getByRole("region", { name: "Kvar att betala" })).toContainText(/2\s010\s000 kr/);
-  // Bådas lån ihop: 1 000 kr amortering och 5 000 + 150 kr ränta. Bolånet har inget slut, så bara ett år visas.
+  // Bådas lån ihop: 1 000 kr amortering och 5 000 + 150 kr ränta.
   await expect(bo.page.getByRole("region", { name: "Kvar att betala" })).toContainText(/Amortering i \S+1\s000 kr.*Ränta i \S+5\s150 kr/);
-  await expect(bo.page.getByRole("columnheader", { name: "Tills allt är betalt" })).toHaveCount(0);
+  // Bolån för sig och övriga för sig. Bolånet har inget slut, men kortet har det och visas ända dit.
+  const split = bo.page.getByRole("region", { name: "Amortering och ränta" });
+  const rows = (table: string) => split.getByRole("table", { name: table, exact: true });
+  await expect(rows("Bolån").getByRole("row", { name: /^Ränta/ })).toHaveText(/60\s000 kr$/);
+  await expect(rows("Övriga lån").getByRole("row", { name: /^Ränta/ })).toHaveText(/825 kr825 kr$/);
+  await expect(rows("Alla lån").getByRole("row", { name: /^Ränta/ })).toHaveText(/60\s825 kr$/);
+  await expect(split.getByRole("columnheader", { name: "Tills allt är betalt" })).toHaveCount(1);
+  const list = bo.page.getByRole("region", { name: "Lånen" });
+  await expect(list.getByRole("heading", { name: /^Bolån\s*2\s000\s000 kr/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /^Övriga lån\s*10\s000 kr/ })).toBeVisible();
+  const plan = bo.page.getByRole("region", { name: "Månad för månad" });
+  await expect(plan.getByRole("cell", { name: kr(2_009_000) })).toBeVisible();
+  await plan.getByText("Övriga lån", { exact: true }).click();
+  await expect(plan.getByRole("cell", { name: kr(9_000) })).toBeVisible();
+  await expect(plan.getByRole("cell", { name: kr(2_009_000) })).toHaveCount(0);
   await bo.page.getByRole("region", { name: "Lånen" }).getByRole("link", { name: /Bolånet/ }).click();
   await expect(bo.page.getByText("Det här delar Alva med dig")).toBeVisible();
   await expect(bo.page.getByRole("button", { name: /^Ändra/ })).toHaveCount(0);
@@ -222,4 +236,20 @@ test("ett lån som två delar visar inte hela betalningen för en tredje", async
   }
   await cia.page.goto(anna.page.url());
   await expect(cia.page).toHaveURL(/\/lan$/);
+});
+
+test("klick utanför rutan stänger den inte, och det man fyllt i finns kvar", async ({ browser }) => {
+  const { page } = await signUp(browser, "Ronja");
+  await page.goto("/lan");
+  await page.getByRole("button", { name: "Lägg till lån" }).click();
+  const d = page.getByRole("dialog");
+  await d.getByLabel("Namn").fill("Billånet");
+  await d.getByLabel("Kvar att betala").fill("12 000");
+  await page.mouse.click(5, 5);
+  await page.mouse.click(5, 400);
+  await expect(d).toBeVisible();
+  await expect(d.getByLabel("Namn")).toHaveValue("Billånet");
+  await expect(d.getByLabel("Kvar att betala")).toHaveValue(/^12\s000$/);
+  await d.getByRole("button", { name: "Stäng" }).click();
+  await expect(d).toBeHidden();
 });

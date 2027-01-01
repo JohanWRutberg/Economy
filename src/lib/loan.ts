@@ -21,6 +21,14 @@ export type LoanKind = (typeof LOAN_KINDS)[number]["id"];
 export const LOAN_KIND_IDS = LOAN_KINDS.map((k) => k.id) as [LoanKind, ...LoanKind[]];
 export const loanKindName = (id: LoanKind) => LOAN_KINDS.find((k) => k.id === id)!.name;
 
+/** Bolån för sig och allt annat för sig: de är så olika stora att de små annars inte syns. Tomma grupper är inte med. */
+export function groupLoans<T extends { kind: LoanKind }>(loans: T[]): { id: "home" | "other"; name: string; loans: T[] }[] {
+  return [
+    { id: "home" as const, name: "Bolån", loans: loans.filter((l) => l.kind === "MORTGAGE") },
+    { id: "other" as const, name: "Övriga lån", loans: loans.filter((l) => l.kind !== "MORTGAGE") },
+  ].filter((g) => g.loans.length > 0);
+}
+
 export const MAX_LOAN_MONTHS = 600;
 /** Så långt räknar vi. Ett bolån med en procents amortering tar hundra år. */
 const MAX_SCHEDULE_MONTHS = 1440;

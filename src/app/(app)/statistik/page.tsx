@@ -7,6 +7,7 @@ import { CategoryChart, InOutChart, SavingsChart, type StatMonth } from "@/compo
 import { buttonClass } from "@/components/ui/button";
 import { toRows } from "@/lib/budget";
 import { categoryName, EXPENSE_CATEGORIES } from "@/lib/categories";
+import { groupLoans } from "@/lib/loan";
 import { formatRounded } from "@/lib/money";
 import { label, MONTHS, periodFrom, periodHref, today } from "@/lib/period";
 import { getViewYear } from "@/server/budget";
@@ -31,7 +32,8 @@ export default async function StatsPage({ searchParams }: PageProps<"/statistik"
     Promise.all(view.people.map((p) => hiddenLoans(p.id, me.id))).then((sets) => sets.some((h) => h.size > 0)),
   ]);
 
-  const sum = (list: typeof months, f: (m: (typeof months)[number]) => number) => list.reduce((n, m) => n + f(m), 0);
+  const sum = <T,>(list: T[], f: (x: T) => number) => list.reduce((n, m) => n + f(m), 0);
+  const groups = groupLoans(loans);
   const income = sum(months, (m) => m.income);
   const spent = sum(months, (m) => m.spent);
   const tax = sum(months, (m) => m.tax);
@@ -82,19 +84,24 @@ export default async function StatsPage({ searchParams }: PageProps<"/statistik"
             </section>
           </div>
           {loans.length > 0 && (
-            <section aria-labelledby="s5" className="card">
+            <section aria-labelledby="s5" className="card min-w-0">
               <h2 id="s5" className="mb-2 text-xl">{readOnly ? "Lån" : "Dina lån"}</h2>
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead className="text-sm text-muted"><tr><th className="py-2 pr-4 font-medium">Långivare</th><th className="px-4 text-right font-medium">Skuld efter {year}</th><th className="px-4 text-right font-medium">Ränta {year}</th><th className="pl-4 text-right font-medium">Färdigbetalt</th></tr></thead>
-                  <tbody className="divide-y">{loans.map((l) => <tr key={l.id}><th scope="row" className="py-3 pr-4 font-medium">{l.name}{together && <span className="font-normal text-muted"> · {l.who}</span>}</th><td className="num px-4 text-right font-semibold">{formatRounded(l.debt)}</td><td className="num px-4 text-right">{formatRounded(l.interest)}</td><td className="pl-4 text-right whitespace-nowrap">{l.done ? label(l.done).toLowerCase() : "Efter 2045"}</td></tr>)}</tbody>
+                  {groups.map((g) => (
+                    <tbody key={g.id} className="divide-y border-t">
+                      {groups.length > 1 && <tr className="bg-sunken"><th scope="rowgroup" className="py-2 pr-4 pl-2 font-semibold">{g.name}</th><td className="num px-4 text-right font-semibold">{formatRounded(sum(g.loans, (l) => l.debt))}</td><td className="num px-4 text-right font-semibold">{formatRounded(sum(g.loans, (l) => l.interest))}</td><td /></tr>}
+                      {g.loans.map((l) => <tr key={l.id}><th scope="row" className="py-3 pr-4 font-medium">{l.name}{together && <span className="font-normal text-muted"> · {l.who}</span>}</th><td className="num px-4 text-right font-semibold">{formatRounded(l.debt)}</td><td className="num px-4 text-right">{formatRounded(l.interest)}</td><td className="pl-4 text-right whitespace-nowrap">{l.done ? label(l.done).toLowerCase() : "Efter 2045"}</td></tr>)}
+                    </tbody>
+                  ))}
                   {loans.length > 1 && <tfoot className="border-t font-semibold"><tr><th scope="row" className="py-3 pr-4">Totalt</th><td className="num px-4 text-right">{formatRounded(loans.reduce((n, l) => n + l.debt, 0))}</td><td className="num px-4 text-right">{formatRounded(loans.reduce((n, l) => n + l.interest, 0))}</td><td /></tr></tfoot>}
                 </table>
               </div>
               {hidden && <p className="mt-3 text-sm text-muted">Lån som delas med någon annan räknas inte med här.</p>}
             </section>
           )}
-          <details className="card">
+          <details className="card min-w-0">
             <summary className="font-semibold">Visa siffrorna som tabell</summary>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-left">

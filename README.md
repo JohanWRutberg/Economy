@@ -63,9 +63,10 @@ Knappen visas först när båda variablerna är ifyllda.
 ## Så räknas det
 
 - **Skatten** slås upp i Skatteverkets skattetabeller (kolumn 1, eller 3 för den som fyllt 66), på samma sätt som arbetsgivaren gör. Tabellen avgörs av kommunal- och regionskatt, begravningsavgift och eventuell kyrkoavgift, avrundat till hela procent. Data ligger i `src/data/tax` och kommer från Skatteverkets öppna data. Saknas ett år används närmaste, och sidan säger till.
-- **Lönen** gäller från en viss månad tills en ny tar över.
+- **Lönen** gäller från en viss månad tills en ny tar över. `Salary.raise` höjer den en gång om året, varje `raiseMonth` efter månaden då raden börjar gälla (`src/lib/budget.ts`). För år utan skattetabell används närmaste, så framtida år är en uppskattning.
+- **Tio år framåt.** Räkningar är en rad per månad. ”Rulla på räkningar” skapar raderna som saknas till och med december om nio år (`src/lib/repeat.ts`). Det som redan är ifyllt ändras inte, och varje månad går att ändra efteråt.
 - **Lån** läggs ut månad för månad som utgifter i budgeten, och lånesidan läser samma rader. Räntan är årsräntan delad med tolv på aktuell skuld, så banken kan skilja på några kronor.
-- **Ändringar på ett lån** gäller från sin månad. `Loan` har villkoren från start, `LoanChange` de som tar över senare och `BudgetItem.extra` det som betalas utöver planen. Räknas lånet om från en tidigare månad ligger senare ändringar kvar. Budgeten slutar 2045, men lånesidan räknar ända till sista betalningen.
+- **Ändringar på ett lån** gäller från sin månad. `Loan` har villkoren från start, `LoanChange` de som tar över senare och `BudgetItem.extra` det som betalas utöver planen. Räknas lånet om från en tidigare månad ligger senare ändringar kvar. Bolån och övriga lån summeras var för sig (`groupLoans`). Budgeten slutar 2045, men lånesidan räknar ända till sista betalningen.
 - **Gemensamma utgifter** lagras en gång, hos den som lade in dem, med hela summan. Delarna räknas ut när budgeten visas (`src/lib/split.ts`) och bara så länge båda delar budget med varandra.
 - **Den som får se någons budget eller lån** ser bara ägarens del av det som delas med en tredje person, aldrig hela summan eller vem det är. Annars går det att räkna ut den tredjes inkomst.
 - **Belopp** lagras i öre som heltal.

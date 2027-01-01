@@ -5,7 +5,8 @@ import type { Item } from "@/lib/budget";
 import { categoryColor, categoryName, EXPENSE_CATEGORIES, guessCategory, INCOME_CATEGORY } from "@/lib/categories";
 import { cn } from "@/lib/cn";
 import { formatKr, formatNumber, parseKr } from "@/lib/money";
-import { clampDay, MONTHS, type Period } from "@/lib/period";
+import { clampDay, MAX_YEAR, MONTHS, type Period } from "@/lib/period";
+import { YEARS_AHEAD } from "@/lib/repeat";
 import { type Sort, sortItems, SORTS } from "@/lib/sort";
 import { copyPreviousMonth, createItem, deleteItem, setPaid, updateItem } from "@/server/budget-actions";
 import { Button } from "../ui/button";
@@ -66,6 +67,7 @@ export function AddItem({ kind, period, partners = [] }: { kind: Kind; period: P
           <option value="once">Bara i {MONTHS[period.month - 1].toLowerCase()}</option>
           {period.month < 12 && <option value="year">Varje månad till och med december</option>}
           <option value="24">Varje månad i två år</option>
+          <option value="10y">Varje månad i tio år, till december {Math.min(MAX_YEAR, period.year + YEARS_AHEAD - 1)}</option>
         </SelectField>
       </div>
       {!income && <ShareFields partners={partners} value={share} onChange={setShare} amount={parseKr(f.amount)} error={errors.ownerPercent} />}

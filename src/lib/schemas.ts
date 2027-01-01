@@ -4,6 +4,13 @@ import { LOAN_KIND_IDS, MAX_LOAN_MONTHS, monthlyFor, monthlyInterest, schedule }
 import { parseKr } from "./money";
 import { MAX_YEAR, MIN_YEAR } from "./period";
 
+/** "5,95" → 595 */
+const percent = (message: string) => z.string().transform((v, ctx) => {
+  const clean = v.replace(/[\s%]/g, "").replace(",", ".");
+  const n = Number(clean);
+  if (!/^\d+(\.\d{1,2})?$/.test(clean) || n > 100) { ctx.addIssue({ code: "custom", message }); return z.NEVER; }
+  return Math.round(n * 100);
+});
 const MAX_ORE = 1_000_000_000; // 10 miljoner kronor, ryms i databasens heltal
 
 export const year = z.int().min(MIN_YEAR).max(MAX_YEAR);
@@ -36,13 +43,15 @@ const sharing = {
   ownerPercent: z.int("Skriv en andel mellan 1 och 99 procent.").min(1, "Skriv en andel mellan 1 och 99 procent.").max(99, "Skriv en andel mellan 1 och 99 procent."),
 };
 
-export const createItem = z.object({ ...itemFields, ...sharing, kind: z.enum(["INCOME", "EXPENSE"]), year, month, repeat: z.enum(["once", "year", "24"]) });
+export const createItem = z.object({ ...itemFields, ...sharing, kind: z.enum(["INCOME", "EXPENSE"]), year, month, repeat: z.enum(["once", "year", "24", "10y"]) });
 export const updateItem = z.object({ ...itemFields, ...sharing, id, scope });
 export const shareItem = z.object({ ...sharing, id });
 export const deleteItem = z.object({ id, scope });
 export const setPaid = z.object({ id, paid: z.boolean() });
 export const setCell = z.object({ seriesId: id, year, month, amount: z.union([z.literal("").transform(() => null), amount]) });
 export const fillRow = z.object({ seriesId: id, year });
+export const rollForward = z.object({ series: z.array(z.object({ seriesId: id, repeat: z.enum(["MONTH", "YEAR"]) })).min(1, "Välj minst en räkning.").max(500) });
+export const nothing = z.undefined();
 export const period = z.object({ year, month });
 export const onlyYear = z.object({ year });
 
@@ -54,7 +63,7 @@ export const salary = z.object({
   churchMember: z.boolean(),
   senior: z.boolean(),
 });
-export const saveSalary = salary.extend({ scope });
+export const saveSalary = salary.extend({ scope, raise: percent("Skriv höjningen i procent, till exempel 2 eller 2,5. Skriv 0 om du inte vill räkna med någon."), raiseMonth: month });
 
 export const event = z.object({
   id: id.nullable(),
@@ -79,13 +88,7 @@ export const onlyEmail = z.object({ email });
 export const signIn = z.object({ email, password: z.string().min(1, "Skriv ditt lösenord.") });
 export const signUp = z.object({ name, email, password });
 
-/** "5,95" → 595 */
-export const rate = z.string().transform((v, ctx) => {
-  const clean = v.replace(/[\s%]/g, "").replace(",", ".");
-  const n = Number(clean);
-  if (!/^\d+(\.\d{1,2})?$/.test(clean) || n > 100) { ctx.addIssue({ code: "custom", message: "Skriv räntan i procent, till exempel 5,95." }); return z.NEVER; }
-  return Math.round(n * 100);
-});
+export const rate = percent("Skriv räntan i procent, till exempel 5,95.");
 export const loan = z.object({
   name: itemFields.name,
   kind: z.enum(LOAN_KIND_IDS),
