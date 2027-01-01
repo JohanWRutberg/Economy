@@ -9,11 +9,11 @@ test("lån räknas ut, följer med framåt och räknas om vid extra betalning", 
   await d.getByLabel("Namn").fill("Ikano");
   await d.getByLabel("Kvar att betala").fill("12 000");
   await d.getByLabel("Årsränta i procent").fill("12");
-  await d.getByLabel("Så betalar du").selectOption("FIXED");
+  await d.getByText("Belopp", { exact: true }).click();
   await d.getByLabel("Du betalar per månad").fill("100");
   await d.getByRole("button", { name: "Lägg till lånet" }).click();
   await expect(d.getByText("Lånet blir aldrig betalt")).toBeVisible();
-  await d.getByLabel("Så betalar du").selectOption("STRAIGHT");
+  await d.getByText("Rak amortering", { exact: true }).click();
   await d.getByLabel("Månader kvar").fill("12");
   await expect(d.getByText("december 2027")).toBeVisible();
   await d.getByRole("button", { name: "Lägg till lånet" }).click();
@@ -41,4 +41,22 @@ test("lån räknas ut, följer med framåt och räknas om vid extra betalning", 
 
   await page.goto("/statistik?ar=2027");
   await expect(page.getByRole("row", { name: /Ikano/ })).toContainText("juli 2027");
+});
+
+test("annuitetslån där man bara vet amorteringen: summan och tiden räknas ut", async ({ browser }) => {
+  const { page } = await signUp(browser, "Amelie");
+  await page.goto("/budget?ar=2027&manad=1");
+  await page.getByRole("button", { name: "Lägg till lån" }).click();
+  const d = page.getByRole("dialog");
+  await d.getByLabel("Namn").fill("Privatlånet");
+  await d.getByLabel("Kvar att betala").fill("300 211,76");
+  await d.getByLabel("Nominell årsränta i procent").fill("7,99");
+  await d.getByText("Amortering", { exact: true }).first().click();
+  await d.getByRole("button", { name: "Lägg till lånet" }).click();
+  await expect(d.getByText("Skriv hur mycket du amorterar den här månaden.")).toBeVisible();
+  await d.getByLabel("Amortering i januari").fill("3 380,66");
+  await expect(d.getByText("oktober 2032")).toBeVisible();
+  await d.getByRole("button", { name: "Lägg till lånet" }).click();
+  await expect(d).toBeHidden();
+  await expect(page.getByRole("button", { name: /Ändra Privatlånet, 5\s379,57 kr/ })).toBeVisible();
 });

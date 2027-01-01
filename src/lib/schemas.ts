@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CATEGORY_IDS } from "./categories";
-import { LOAN_KIND_IDS, MAX_LOAN_MONTHS, monthlyFor, schedule } from "./loan";
+import { LOAN_KIND_IDS, MAX_LOAN_MONTHS, monthlyFor, monthlyInterest, schedule } from "./loan";
 import { parseKr } from "./money";
 import { MAX_YEAR, MIN_YEAR } from "./period";
 
@@ -93,7 +93,7 @@ export const loan = z.object({
   rate,
   fee: z.literal("").transform(() => 0).or(amount),
   dueDay: itemFields.dueDay,
-  mode: z.enum(["ANNUITY", "STRAIGHT", "FIXED", "REPAY"]),
+  mode: z.enum(["ANNUITY", "STRAIGHT", "FIXED", "REPAY", "ANNUITY_REPAY"]),
   months: z.string().trim(),
   repay: z.string().trim(),
   payment: z.string().trim(),
@@ -108,6 +108,11 @@ export const loan = z.object({
     const repay = parseKr(v.repay);
     if (repay === null) { ctx.addIssue({ code: "custom", path: ["repay"], message: "Skriv hur mycket du amorterar varje månad. Skriv 0 om lånet är amorteringsfritt." }); return z.NEVER; }
     monthly = repay;
+  } else if (v.mode === "ANNUITY_REPAY") {
+    const repay = parseKr(v.repay);
+    if (!repay) { ctx.addIssue({ code: "custom", path: ["repay"], message: "Skriv hur mycket du amorterar den här månaden." }); return z.NEVER; }
+    // Amorteringen ändras varje månad på ett annuitetslån, men summan är alltid densamma.
+    monthly = repay + monthlyInterest(v.debt, v.rate);
   } else {
     const n = Number(v.months);
     if (!Number.isInteger(n) || n < 1 || n > MAX_LOAN_MONTHS) { ctx.addIssue({ code: "custom", path: ["months"], message: "Skriv antal månader, mellan 1 och 600." }); return z.NEVER; }
@@ -116,7 +121,7 @@ export const loan = z.object({
   const terms = { plan, rate: v.rate, fee: v.fee, monthly };
   const plannedMonths = schedule(v.debt, terms);
   if (!plannedMonths) {
-    ctx.addIssue({ code: "custom", path: [{ FIXED: "payment", REPAY: "repay", ANNUITY: "months", STRAIGHT: "months" }[v.mode]], message: v.mode === "REPAY" ? "Med så låg amortering tar lånet mer än 120 år." : "Lånet blir aldrig betalt. Beloppet behöver vara större än räntan och avgiften." });
+    ctx.addIssue({ code: "custom", path: [{ FIXED: "payment", REPAY: "repay", ANNUITY_REPAY: "repay", ANNUITY: "months", STRAIGHT: "months" }[v.mode]], message: v.mode === "REPAY" || v.mode === "ANNUITY_REPAY" ? "Med så låg amortering tar lånet mer än 120 år." : "Lånet blir aldrig betalt. Beloppet behöver vara större än räntan och avgiften." });
     return z.NEVER;
   }
   return { name: v.name, kind: v.kind, dueDay: v.dueDay, debt: v.debt, terms, months: plannedMonths };

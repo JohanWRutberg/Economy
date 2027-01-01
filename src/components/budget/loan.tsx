@@ -1,7 +1,7 @@
 "use client";
 import { Landmark, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { isInterestOnly, LOAN_KINDS, type LoanKind } from "@/lib/loan";
+import { isInterestOnly, LOAN_KINDS, type LoanKind, type Plan } from "@/lib/loan";
 import { formatKr, formatNumber, formatRate, formatRounded } from "@/lib/money";
 import { label, MONTHS, type Period, shift } from "@/lib/period";
 import * as s from "@/lib/schemas";
@@ -12,7 +12,15 @@ import { Segmented, SelectField, TextField } from "../ui/form";
 import { useAction } from "../use-action";
 import { ShareLoan, whole } from "./share";
 
-type Values = { name: string; kind: LoanKind; debt: string; rate: string; fee: string; dueDay: string; mode: "ANNUITY" | "STRAIGHT" | "FIXED" | "REPAY"; months: string; repay: string; payment: string };
+type Mode = "ANNUITY" | "STRAIGHT" | "FIXED" | "REPAY" | "ANNUITY_REPAY";
+type Known = "months" | "payment" | "repay";
+/** Lånets upplägg, och vad man själv fyller i. Resten räknas ut. */
+const MODES: Record<Plan, Partial<Record<Known, Mode>> & { months: Mode }> = {
+  ANNUITY: { months: "ANNUITY", payment: "FIXED", repay: "ANNUITY_REPAY" },
+  STRAIGHT: { months: "STRAIGHT", repay: "REPAY" },
+};
+const KNOWN: { value: Known; label: string }[] = [{ value: "months", label: "Månader" }, { value: "payment", label: "Belopp" }, { value: "repay", label: "Amortering" }];
+type Values = { name: string; kind: LoanKind; debt: string; rate: string; fee: string; dueDay: string; mode: Mode; months: string; repay: string; payment: string };
 const blank: Values = { name: "", kind: "PRIVATE", debt: "", rate: "", fee: "", dueDay: "", mode: "ANNUITY", months: "", repay: "", payment: "" };
 const forSchema = (v: Values) => ({ ...v, dueDay: v.dueDay ? Number(v.dueDay) : null });
 
@@ -37,6 +45,8 @@ export function LoanForm({ period, itemId, initial, submit, onDone }: { period: 
   const parsed = s.loan.safeParse(forSchema({ ...v, name: v.name || "Lån" }));
   const plan = parsed.success ? parsed.data : null;
   const fee = plan?.terms.fee ?? 0;
+  const form: Plan = v.mode === "STRAIGHT" || v.mode === "REPAY" ? "STRAIGHT" : "ANNUITY";
+  const known = KNOWN.find((k) => MODES[form][k.value] === v.mode)!.value;
   return (
     <form noValidate className="grid gap-5" onSubmit={(e) => {
       e.preventDefault();
@@ -52,19 +62,15 @@ export function LoanForm({ period, itemId, initial, submit, onDone }: { period: 
         <TextField label="Kvar att betala" inputMode="decimal" autoComplete="off" placeholder="120 000" value={v.debt} onChange={(e) => set({ debt: e.target.value })} error={errors.debt} hint="Skulden just nu, utan kommande ränta." />
         <TextField label="Nominell årsränta i procent" inputMode="decimal" autoComplete="off" placeholder="5,95" value={v.rate} onChange={(e) => set({ rate: e.target.value })} error={errors.rate} hint="Står som nominell ränta hos banken. Inte den effektiva." />
       </div>
-      <SelectField label="Så betalar du" value={v.mode} onChange={(e) => set({ mode: e.target.value as Values["mode"] })}
-        hint={v.mode === "ANNUITY" || v.mode === "FIXED" ? "Annuitetslån: samma summa varje månad. Först är mest ränta, mot slutet mest amortering." : "Rak amortering: du amorterar lika mycket varje månad. Räntan sjunker, så summan blir lägre med tiden."}>
-        <option value="ANNUITY">Annuitetslån, jag vet hur länge</option>
-        <option value="FIXED">Annuitetslån, jag vet månadsbeloppet</option>
-        <option value="STRAIGHT">Rak amortering, jag vet hur länge</option>
-        <option value="REPAY">Rak amortering, jag vet amorteringen</option>
-      </SelectField>
+      <div className="grid gap-1.5">
+        <Segmented legend="Så betalar du" value={form} onChange={(f) => set({ mode: MODES[f][known] ?? MODES[f].months })} options={[{ value: "ANNUITY", label: "Annuitetslån" }, { value: "STRAIGHT", label: "Rak amortering" }]} />
+        <p className="text-sm text-muted">{form === "ANNUITY" ? "Samma summa varje månad. Först är mest ränta, mot slutet mest amortering." : "Du amorterar lika mycket varje månad. Räntan sjunker, så summan blir lägre med tiden."}</p>
+      </div>
+      <Segmented legend="Fyll i det du vet, så räknar vi ut resten" value={known} onChange={(k) => set({ mode: MODES[form][k]! })} options={KNOWN.filter((k) => MODES[form][k.value])} />
       <div className="grid gap-4 sm:grid-cols-2">
-        {v.mode === "FIXED"
-          ? <TextField label="Du betalar per månad" inputMode="decimal" autoComplete="off" placeholder="2 500" value={v.payment} onChange={(e) => set({ payment: e.target.value })} error={errors.payment} hint="Hela beloppet på räkningen." />
-          : v.mode === "REPAY"
-          ? <TextField label="Amortering per månad" inputMode="decimal" autoComplete="off" placeholder="1 500" value={v.repay} onChange={(e) => set({ repay: e.target.value })} error={errors.repay} hint="Utan ränta. Skriv 0 om lånet är amorteringsfritt." />
-          : <TextField label="Månader kvar" inputMode="numeric" autoComplete="off" placeholder="60" value={v.months} onChange={(e) => set({ months: e.target.value })} error={errors.months} hint="Fem år är 60 månader." />}
+        {known === "payment" && <TextField label="Du betalar per månad" inputMode="decimal" autoComplete="off" placeholder="2 500" value={v.payment} onChange={(e) => set({ payment: e.target.value })} error={errors.payment} hint="Hela beloppet på räkningen." />}
+        {known === "repay" && <TextField label={form === "ANNUITY" ? `Amortering i ${MONTHS[period.month - 1].toLowerCase()}` : "Amortering per månad"} inputMode="decimal" autoComplete="off" placeholder="1 500" value={v.repay} onChange={(e) => set({ repay: e.target.value })} error={errors.repay} hint={form === "ANNUITY" ? "I kronor, utan ränta. Den ökar lite varje månad." : "I kronor, utan ränta. Skriv 0 om lånet är amorteringsfritt."} />}
+        {known === "months" && <TextField label="Månader kvar" inputMode="numeric" autoComplete="off" placeholder="60" value={v.months} onChange={(e) => set({ months: e.target.value })} error={errors.months} hint="Fem år är 60 månader." />}
         <TextField label="Avgift per månad" inputMode="decimal" autoComplete="off" placeholder="0" value={v.fee} onChange={(e) => set({ fee: e.target.value })} error={errors.fee} hint="Aviavgift, om du har en." />
       </div>
       <SelectField label="Förfaller" value={v.dueDay} onChange={(e) => set({ dueDay: e.target.value })}>
@@ -80,7 +86,7 @@ export function LoanForm({ period, itemId, initial, submit, onDone }: { period: 
             <dt className="text-muted">Färdigbetalt</dt><dd className="text-right">{isInterestOnly(plan.terms) ? "Amorteras inte" : label(shift(period, plan.months.length - 1)).toLowerCase()}</dd>
             {!isInterestOnly(plan.terms) && <><dt className="text-muted">Ränta totalt</dt><dd className="num text-right">{formatRounded(plan.months.reduce((n, m) => n + m.interest, 0))}</dd></>}
           </dl>
-        ) : <p className="text-muted">Fyll i skuld, ränta och {v.mode === "FIXED" ? "belopp" : v.mode === "REPAY" ? "amortering" : "tid"} så ser du betalningen här.</p>}
+        ) : <p className="text-muted">Fyll i skuld, ränta och {{ months: "månader", payment: "belopp", repay: "amortering" }[known]} så ser du betalningen här.</p>}
       </div>
       <Button type="submit" disabled={pending}>{pending ? "Räknar …" : submit}</Button>
     </form>

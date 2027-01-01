@@ -12,7 +12,8 @@ async function addLoan(page: Page, v: { name: string; kind: string; debt: string
   await d.getByLabel("Typ av lån").selectOption({ label: v.kind });
   await d.getByLabel("Kvar att betala").fill(v.debt);
   await d.getByLabel("Årsränta i procent").fill(v.rate);
-  await d.getByLabel("Så betalar du").selectOption("REPAY");
+  await d.getByText("Rak amortering", { exact: true }).click();
+  await d.getByText("Amortering", { exact: true }).first().click();
   await d.getByLabel("Amortering per månad").fill(v.repay);
   await d.getByRole("button", { name: "Lägg till lånet" }).click();
   await expect(d).toBeHidden();
