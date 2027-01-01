@@ -97,6 +97,18 @@
   .on-note :focus-visible { outline-color: var(--note-warm); }
 }
 
+/* Sedelmönstret. Står helt still för den som valt mindre rörelse. */
+@media (prefers-reduced-motion: no-preference) {
+  .guilloche-turn { animation: guilloche-turn 240s linear infinite; }
+  .guilloche-turn-back { animation: guilloche-turn 160s linear infinite reverse; }
+  .guilloche-draw { animation: guilloche-draw 3.5s cubic-bezier(0.45, 0, 0.2, 1) backwards; }
+}
+@keyframes guilloche-turn { to { transform: rotate(360deg); } }
+@keyframes guilloche-draw {
+  from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

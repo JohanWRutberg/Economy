@@ -27,7 +27,7 @@ export default function Home() {
       </header>
       <main>
         <section className="on-note relative overflow-hidden rounded-[2rem] bg-note px-6 py-14 text-note-ink sm:px-12 sm:py-20">
-          <Guilloche className="absolute top-1/2 -right-72 w-[36rem] -translate-y-1/2 opacity-40 sm:-right-24 sm:w-[46rem] lg:opacity-60" />
+          <Guilloche draw className="absolute top-1/2 -right-72 w-[36rem] -translate-y-1/2 opacity-40 sm:-right-24 sm:w-[46rem] lg:opacity-60" />
           <div className="relative max-w-2xl">
             <h1 className="text-4xl leading-[1.05] sm:text-6xl">Vad har du kvar att leva på?</h1>
             <p className="mt-5 max-w-lg text-lg text-note-muted">Economy räknar från bruttolön till det som blir över när allt är betalt. För varje månad, hela året.</p>

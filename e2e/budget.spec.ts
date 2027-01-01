@@ -96,3 +96,27 @@ test("lön bara en månad, och kopiering från förra månaden", async ({ browse
   await page.getByRole("button", { name: "Kopiera från mars" }).click();
   await expect(page.getByRole("button", { name: /Ändra Spotify/ })).toBeVisible();
 });
+
+test("utgifterna går att sortera, och valet finns kvar", async ({ browser }) => {
+  const { page } = await signUp(browser, "Doris");
+  await page.goto("/budget?ar=2027&manad=3");
+  await page.getByRole("button", { name: "Lägg till utgift" }).click();
+  const form = page.getByRole("form", { name: "Ny utgift" });
+  for (const [name, amount, day] of [["Övrigt", "300", "1"], ["Hyra", "8 000", "28"], ["Bil", "900", "12"]]) {
+    await form.getByLabel("Namn").fill(name);
+    await form.getByLabel("Belopp").fill(amount);
+    await form.getByLabel("Förfaller").selectOption(day);
+    await form.getByRole("button", { name: "Lägg till" }).click();
+    await expect(page.getByRole("button", { name: `Ändra ${name}` })).toBeVisible();
+  }
+  const rows = page.getByRole("region", { name: "Utgifter" }).getByRole("button", { name: /^Ändra / });
+  const sort = page.getByLabel("Sortera");
+  await expect(rows).toHaveText([/^Övrigt/, /^Bil/, /^Hyra/]);
+  await sort.selectOption("amount");
+  await expect(rows).toHaveText([/^Hyra/, /^Bil/, /^Övrigt/]);
+  await sort.selectOption("name");
+  await expect(rows).toHaveText([/^Bil/, /^Hyra/, /^Övrigt/]);
+  await page.reload();
+  await expect(rows).toHaveText([/^Bil/, /^Hyra/, /^Övrigt/]);
+  await expect(sort).toHaveValue("name");
+});

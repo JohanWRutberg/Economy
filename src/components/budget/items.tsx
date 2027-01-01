@@ -6,6 +6,7 @@ import { categoryColor, categoryName, EXPENSE_CATEGORIES, guessCategory, INCOME_
 import { cn } from "@/lib/cn";
 import { formatKr, formatNumber, parseKr } from "@/lib/money";
 import { clampDay, MONTHS, type Period } from "@/lib/period";
+import { type Sort, sortItems, SORTS } from "@/lib/sort";
 import { copyPreviousMonth, createItem, deleteItem, setPaid, updateItem } from "@/server/budget-actions";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -13,6 +14,7 @@ import { Segmented, SelectField, TextField } from "../ui/form";
 import { useAction } from "../use-action";
 import { EditLoan, LoanForm } from "./loan";
 import { noShare, type Partner, ReceivedItem, ShareFields, shareInput, shareOf, whole } from "./share";
+import { useSort } from "./use-sort";
 
 type Kind = Item["kind"];
 
@@ -109,9 +111,18 @@ export function ItemList({ items, readOnly, partners = [] }: { items: Item[]; re
   const [editing, setEditing] = useState<Item | null>(null);
   const [pending, run] = useAction();
   const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
-  const sorted = [...items].sort((a, b) => (a.dueDay ?? 99) - (b.dueDay ?? 99) || a.name.localeCompare(b.name, "sv"));
+  const [sort, setSort] = useSort();
+  const sortable = items.length > 1 && items[0].kind === "EXPENSE";
+  const sorted = sortItems(items, sortable ? sort : "day");
   return (
     <>
+      {sortable && (
+        <label className="mb-1 flex w-fit items-center gap-1.5 text-sm text-muted">Sortera
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="min-h-11 cursor-pointer rounded-lg bg-transparent font-semibold text-ink">
+            {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+        </label>
+      )}
       <ul className="divide-y">
         {sorted.map((item) => {
           const expense = item.kind === "EXPENSE";
