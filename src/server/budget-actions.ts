@@ -1,12 +1,15 @@
 "use server";
 import { randomUUID } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { type LoanMonth, monthlyInterest, schedule } from "@/lib/loan";
-import { MAX_YEAR, type Period, shift, toIndex } from "@/lib/period";
+import { type LoanMonth, type LoanTerms, monthlyFor, nextMonth, payoff, schedule, termsFor } from "@/lib/loan";
+import { isSame, MAX_YEAR, type Period, shift, toIndex } from "@/lib/period";
 import * as s from "@/lib/schemas";
 import { calculateNet, taxYearFor } from "@/lib/tax";
 import { run, UserError } from "./action";
+import { getPartners, getYear } from "./budget";
 import { getHousehold } from "./friends";
+import { getPlan } from "./loans";
 
 const from = (p: Period) => ({ OR: [{ year: { gt: p.year } }, { year: p.year, month: { gte: p.month } }] });
 
@@ -91,7 +94,10 @@ export async function setCell(input: unknown) {
   return run(s.setCell, input, async ({ seriesId, year, month, amount }, user) => {
     const key = { userId: user.id, seriesId, year, month };
     if (await db.budgetItem.findFirst({ where: { userId: user.id, seriesId, loanId: { not: null } }, select: { id: true } })) {
-      await payLoan(user.id, key, amount ?? 0);
+      const item = await db.budgetItem.findFirst({ where: key, select: { id: true } });
+      if (!item) throw new UserError("Lånet har ingen betalning den månaden.");
+      const loan = await ownLoan(item.id, user.id);
+      await db.$transaction((tx) => replan(tx, loan, { extra: (amount ?? 0) - nextMonth(loan.debt, termsFor(loan.history, loan.item)).amount }));
       return;
     }
     if (amount === null) {
@@ -176,60 +182,111 @@ export async function saveSalary(input: unknown) {
   });
 }
 
-type LoanSeries = Partial<Sharing> & { userId: string; loanId: string; seriesId: string; name: string; dueDay: number | null };
+type Tx = Prisma.TransactionClient;
+type LoanRow = Partial<Sharing> & { id?: string; userId: string; loanId: string; seriesId: string; name: string; dueDay: number | null; paid?: boolean };
 
-const loanRows = (series: LoanSeries, start: Period, months: LoanMonth[]) =>
-  months.map((m, i) => ({ ...series, ...m, ...shift(start, i), kind: "EXPENSE" as const, category: "lan" })).filter((r) => r.year <= MAX_YEAR);
+const loanRow = (series: LoanRow, p: Period, { amount, interest, balance, extra }: LoanMonth) =>
+  ({ ...series, year: p.year, month: p.month, amount, interest, balance, extra, kind: "EXPENSE" as const, category: "lan" });
+
+/** Ett lån sett från en av sina månader, med skulden före månadens betalning. */
+async function ownLoan(itemId: string, userId: string) {
+  const row = await db.budgetItem.findFirst({ where: { id: itemId, userId }, include: { loan: { include: { changes: true } } } });
+  if (!row?.loan || row.balance === null || row.interest === null) throw new UserError("Lånet finns inte längre. Ladda om sidan.");
+  const { loan: history, ...item } = row;
+  return { item, history, debt: row.balance + row.amount - row.interest - termsFor(history, row).fee };
+}
+type OwnLoan = Awaited<ReturnType<typeof ownLoan>>;
+
+/** Räknar om lånet från och med månaden. Senare villkor, extra betalningar, delning och avbockade månader ligger kvar. */
+async function replan(tx: Tx, { item, history, debt }: OwnLoan, change: { extra?: number; name?: string; dueDay?: number | null } = {}) {
+  const old = await tx.budgetItem.findMany({ where: { loanId: history.id, ...from(item) } });
+  const at = new Map(old.map((r) => [toIndex(r), r]));
+  const start = toIndex(item);
+  const months = schedule(debt, (i) => termsFor(history, shift(item, i)), (i) => (i === 0 && change.extra !== undefined ? change.extra : at.get(start + i)?.extra ?? 0));
+  if (!months) throw new UserError("Då blir lånet aldrig betalt med nuvarande villkor. Öppna lånet och ändra dem i stället.");
+  let series = old.find((r) => isSame(r, item)) ?? item;
+  const data = months.slice(0, toIndex({ year: MAX_YEAR, month: 12 }) - start + 1).map((m, i) => {
+    const here = at.get(start + i);
+    series = here ?? series;
+    return loanRow({
+      id: here?.id, paid: here?.paid ?? false, userId: item.userId, loanId: history.id, seriesId: item.seriesId,
+      name: change.name ?? series.name, dueDay: change.dueDay === undefined ? series.dueDay : change.dueDay, ...sharingOf(series),
+    }, shift(item, i), m);
+  });
+  await tx.budgetItem.deleteMany({ where: { loanId: history.id, ...from(item) } });
+  await tx.budgetItem.createMany({ data });
+}
+
+/** Sparar nya villkor från och med månaden. Gäller de från lånets första månad är det lånets egna villkor som ändras. */
+async function changeTerms(tx: Tx, { item, history }: OwnLoan, terms: LoanTerms, replaceLater: boolean) {
+  const { year, month } = item;
+  const loanId = history.id;
+  const before = await tx.budgetItem.count({ where: { loanId, NOT: from(item) } });
+  if (replaceLater) await tx.loanChange.deleteMany({ where: { loanId, ...from(item) } });
+  if (before) await tx.loanChange.upsert({ where: { loanId_year_month: { loanId, year, month } }, update: terms, create: { loanId, year, month, ...terms } });
+  else await tx.loan.update({ where: { id: loanId }, data: terms });
+  return tx.loan.findUniqueOrThrow({ where: { id: loanId }, include: { changes: true } });
+}
 
 export async function saveLoan(input: unknown) {
   return run(s.saveLoan, input, async ({ itemId, year, month, values }, user) => {
-    const { name, dueDay, terms, months } = values;
+    const { name, kind, dueDay, debt, terms, months } = values;
     const item = itemId ? await ownItem(itemId, user.id) : null;
+    if (item?.loanId) {
+      const loan = await ownLoan(item.id, user.id);
+      await db.$transaction(async (tx) => {
+        await tx.loan.update({ where: { id: loan.history.id }, data: { kind } });
+        const history = await changeTerms(tx, loan, terms, true);
+        await replan(tx, { item: loan.item, history, debt }, { name, dueDay });
+      });
+      return;
+    }
     const start = item ?? { year, month };
     await db.$transaction(async (tx) => {
-      const loan = item?.loanId
-        ? await tx.loan.update({ where: { id: item.loanId }, data: terms })
-        : await tx.loan.create({ data: { ...terms, userId: user.id } });
-      // Gäller även en vanlig utgift som görs om till lån: månaderna framåt byts ut.
+      const loan = await tx.loan.create({ data: { ...terms, kind, userId: user.id } });
+      // En vanlig utgift som görs om till lån: månaderna framåt byts ut.
       if (item) await tx.budgetItem.deleteMany({ where: { userId: user.id, seriesId: item.seriesId, ...from(item) } });
-      const rows = loanRows({ userId: user.id, loanId: loan.id, seriesId: item?.seriesId ?? randomUUID(), name, dueDay, ...(item && sharingOf(item)) }, start, months);
-      if (item) rows[0] = { ...rows[0], paid: item.paid } as (typeof rows)[number];
-      await tx.budgetItem.createMany({ data: rows });
+      const series = { userId: user.id, loanId: loan.id, seriesId: item?.seriesId ?? randomUUID(), name, dueDay, ...(item && sharingOf(item)) };
+      const rows = months.map((m, i) => loanRow({ ...series, paid: i === 0 && (item?.paid ?? false) }, shift(start, i), m));
+      await tx.budgetItem.createMany({ data: rows.filter((r) => r.year <= MAX_YEAR) });
     });
   });
 }
 
-/** Sätter vad som betalas på ett lån en viss månad och räknar om resten av lånet. */
-async function payLoan(userId: string, key: { seriesId: string; year: number; month: number }, paidAmount: number) {
-  const item = await db.budgetItem.findFirst({ where: { ...key, userId }, include: { loan: true } });
-  if (!item?.loan || item.balance === null || item.interest === null) throw new UserError("Lånet har ingen betalning den månaden.");
-  const { loan } = item;
-  const debt = item.balance + item.amount - item.interest - loan.fee;
-  const interest = monthlyInterest(debt, loan.rate);
-  const amount = Math.min(paidAmount, debt + interest + loan.fee);
-  const balance = debt + interest + loan.fee - amount;
-  const rest = schedule(balance, loan);
-  if (!rest) throw new UserError("Då blir lånet aldrig betalt med nuvarande villkor. Öppna lånet och ändra dem i stället.");
-  const next = shift(item, 1);
-  await db.$transaction([
-    db.budgetItem.update({ where: { id: item.id }, data: { amount, interest, balance } }),
-    db.budgetItem.deleteMany({ where: { loanId: loan.id, ...from(next) } }),
-    db.budgetItem.createMany({ data: loanRows({ userId, loanId: loan.id, seriesId: item.seriesId, name: item.name, dueDay: item.dueDay, ...sharingOf(item) }, next, rest) }),
-  ]);
-}
-
+/** Sätter vad som betalas extra på ett lån en viss månad och räknar om resten av lånet. */
 export async function payExtra(input: unknown) {
   return run(s.extraPayment, input, async ({ itemId, amount }, user) => {
-    const item = await ownItem(itemId, user.id);
-    await payLoan(user.id, { seriesId: item.seriesId, year: item.year, month: item.month }, item.amount + amount);
+    const loan = await ownLoan(itemId, user.id);
+    await db.$transaction((tx) => replan(tx, loan, { extra: amount }));
   });
 }
 
-/** Villkoren behövs bara när låneformuläret öppnas, så de hämtas först då. */
+/** Ny ränta från och med en månad. Senare ränteändringar ligger kvar. */
+export async function changeRate(input: unknown) {
+  return run(s.changeRate, input, async ({ itemId, rate, keep }, user) => {
+    const loan = await ownLoan(itemId, user.id);
+    const old = termsFor(loan.history, loan.item);
+    const left = old.plan === "ANNUITY" && keep === "END" ? schedule(loan.debt, old)?.length : undefined;
+    const terms = { ...old, rate, monthly: left ? monthlyFor("ANNUITY", loan.debt, rate, left) : old.monthly };
+    if (!schedule(loan.debt, terms)) throw new UserError("Med den räntan räcker inte månadsbeloppet. Behåll slutdatumet i stället, eller ändra villkoren.");
+    await db.$transaction(async (tx) => {
+      const history = await changeTerms(tx, loan, terms, false);
+      await replan(tx, { ...loan, history });
+    });
+  });
+}
+
+/** Ett lån sett från en av sina månader. Hämtas först när man öppnar det. */
 export async function getLoan(input: unknown) {
   return run(s.byId, input, async ({ id }, user) => {
-    const loan = await db.loan.findFirst({ where: { id, userId: user.id }, select: { plan: true, rate: true, fee: true, monthly: true } });
-    if (!loan) throw new UserError("Lånet finns inte längre. Ladda om sidan.");
-    return loan;
+    const { item: { year, month, extra }, history, debt } = await ownLoan(id, user.id);
+    const [months, partners, plan] = await Promise.all([getYear(user.id, year, user.id), getPartners(user.id, { year, month }), getPlan(history.id)]);
+    return {
+      // Inte ownLoans rad: här är delningen uträknad.
+      item: months[month - 1].expenses.find((e) => e.id === id)!,
+      kind: history.kind, terms: termsFor(history, { year, month }), debt, extra, partners,
+      done: payoff(plan),
+      changesLater: history.changes.some((c) => toIndex(c) > toIndex({ year, month })),
+    };
   }, { refresh: false });
 }

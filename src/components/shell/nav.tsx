@@ -1,5 +1,5 @@
 "use client";
-import { CalendarDays, ChartColumn, House, LogOut, MessageCircle, ShieldCheck, UserRound, Users, WalletCards } from "lucide-react";
+import { CalendarDays, ChartColumn, House, Landmark, LogOut, MessageCircle, ShieldCheck, UserRound, Users, WalletCards } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -15,6 +15,7 @@ import { ThemeToggle } from "./theme-toggle";
 const LINKS = [
   { href: "/oversikt", label: "Översikt", icon: House },
   { href: "/budget", label: "Budget", icon: WalletCards },
+  { href: "/lan", label: "Lån", icon: Landmark },
   { href: "/statistik", label: "Statistik", icon: ChartColumn },
   { href: "/kalender", label: "Kalender", icon: CalendarDays },
   { href: "/vanner", label: "Vänner", icon: Users },
@@ -63,7 +64,7 @@ export function Nav({ user, badges: initial }: { user: CurrentUser; badges: Badg
               {LINKS.map(({ href, label, icon: Icon }) => (
                 <li key={href}>
                   <Link href={href} aria-current={active(href) ? "page" : undefined}
-                    className={cn("relative flex min-h-11 items-center gap-2 rounded-full px-3 text-[0.95rem] font-semibold transition-colors lg:px-4", active(href) ? "text-on-brand" : "text-muted hover:text-ink")}>
+                    className={cn("relative flex min-h-11 items-center gap-2 rounded-full px-2.5 text-[0.95rem] font-semibold transition-colors lg:px-4", active(href) ? "text-on-brand" : "text-muted hover:text-ink")}>
                     {active(href) && <motion.span layoutId="nav-coin" className="absolute inset-0 rounded-full bg-brand" transition={{ type: "spring", stiffness: 420, damping: 32 }} />}
                     <motion.span className="relative hidden lg:block" initial={false} animate={{ rotateY: active(href) ? 360 : 0 }} transition={{ duration: 0.6 }}><Icon className="size-[1.15rem]" /></motion.span>
                     <span className="relative">{label}</span>
@@ -86,10 +87,10 @@ export function Nav({ user, badges: initial }: { user: CurrentUser; badges: Badg
       </header>
 
       <nav aria-label="Huvudmeny" className="fixed inset-x-3 bottom-3 z-40 rounded-3xl border bg-surface p-1 shadow-lg md:hidden" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-6">
           {LINKS.map(({ href, label, icon: Icon }) => (
             <li key={href}>
-              <Link href={href} aria-current={active(href) ? "page" : undefined} className={cn("relative grid min-h-14 place-items-center content-center gap-0.5 rounded-[1.25rem] text-xs font-semibold", active(href) ? "text-on-brand" : "text-muted")}>
+              <Link href={href} aria-current={active(href) ? "page" : undefined} className={cn("relative grid min-h-14 place-items-center content-center gap-0.5 rounded-[1.25rem] text-[0.65rem] font-semibold min-[22.5rem]:text-xs", active(href) ? "text-on-brand" : "text-muted")}>
                 {active(href) && <motion.span layoutId="dock-coin" className="absolute inset-0 rounded-[1.25rem] bg-brand" transition={{ type: "spring", stiffness: 420, damping: 32 }} />}
                 <Icon className="relative size-5" />
                 <span className="relative">{label}</span>

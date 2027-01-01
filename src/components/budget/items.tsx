@@ -165,7 +165,7 @@ export function ItemList({ items, readOnly, partners = [] }: { items: Item[]; re
       </ul>
       <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing?.loanId || editing?.shared?.mine === false ? editing.name : `Ändra ${editing?.name ?? ""}`}>
         {editing && (editing.shared?.mine === false ? <ReceivedItem item={editing} onDone={() => setEditing(null)} />
-          : editing.loanId ? <EditLoan item={editing} partners={partners} onDone={() => setEditing(null)} />
+          : editing.loanId ? <EditLoan itemId={editing.id} onDone={() => setEditing(null)} />
             : <EditItem item={editing} partners={partners} onDone={() => setEditing(null)} />)}
       </Dialog>
     </>

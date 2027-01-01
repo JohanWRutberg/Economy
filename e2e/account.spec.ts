@@ -89,7 +89,7 @@ test("admin ändrar roll, spärrar och tar bort. Vanliga användare kommer inte 
 
   const { page } = admin;
   // Admin ser inte andras ekonomi, och kan inte ta över ett konto genom att byta adressen.
-  for (const path of ["/budget?van=", "/budget?ihop=", "/statistik?van=", "/statistik?ihop=", "/kalender?van="]) {
+  for (const path of ["/budget?van=", "/budget?ihop=", "/statistik?van=", "/statistik?ihop=", "/lan?van=", "/lan?ihop=", "/kalender?van="]) {
     await page.goto(path + user.username);
     await expect(page.getByRole("heading", { name: "Det här delas inte med dig" })).toBeVisible();
   }

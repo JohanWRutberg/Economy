@@ -1,5 +1,5 @@
 "use client";
-import { CalendarDays, ChartColumn, HeartHandshake, MessageCircle, UserMinus, UserPlus, WalletCards } from "lucide-react";
+import { CalendarDays, ChartColumn, HeartHandshake, Landmark, MessageCircle, UserMinus, UserPlus, WalletCards } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { acceptFriend, removeFriend, sendFriendRequest, setShare } from "@/server/social-actions";
@@ -45,7 +45,7 @@ export function Requests({ incoming, outgoing }: Record<"incoming" | "outgoing",
 export function FriendCard({ friend: f }: { friend: Friend }) {
   const [pending, run] = useAction();
   const [confirm, setConfirm] = useState(false);
-  const toggle = (what: "budget" | "calendar", on: boolean) => run(() => setShare({ friendId: f.id, what, on }));
+  const toggle = (what: "budget" | "calendar" | "loans", on: boolean) => run(() => setShare({ friendId: f.id, what, on }));
   const small = buttonClass("soft", "min-h-10 px-4");
   const q = `?van=${encodeURIComponent(f.username)}`;
   return (
@@ -55,13 +55,15 @@ export function FriendCard({ friend: f }: { friend: Friend }) {
         <div>
           <h3 className="mb-1 text-base">Du delar</h3>
           <Switch label="Budget och statistik" hint="Lön, inkomster, utgifter och lån" checked={f.given.budget} disabled={pending} onChange={(v) => toggle("budget", v)} />
+          <Switch label="Lån" hint={f.given.budget ? "Ingår när du delar budgeten" : "Bara lånen, inte lön eller andra utgifter"} checked={f.given.loans} disabled={pending || f.given.budget} onChange={(v) => toggle("loans", v)} />
           <Switch label="Kalender" checked={f.given.calendar} disabled={pending} onChange={(v) => toggle("calendar", v)} />
         </div>
         <div>
           <h3 className="mb-2 text-base">Delas med dig</h3>
-          {f.received.budget || f.received.calendar ? (
+          {f.received.loans || f.received.calendar ? (
             <div className="flex flex-wrap gap-2">
               {f.received.budget && <><Link href={`/budget?ihop=${encodeURIComponent(f.username)}`} className={small}><HeartHandshake />Tillsammans</Link><Link href={`/budget${q}`} className={small}><WalletCards />Budget</Link><Link href={`/statistik${q}`} className={small}><ChartColumn />Statistik</Link></>}
+              {f.received.loans && <Link href={`/lan${q}`} className={small}><Landmark />Lån</Link>}
               {f.received.calendar && <Link href={`/kalender${q}`} className={small}><CalendarDays />Kalender</Link>}
             </div>
           ) : <p className="text-muted">Inget just nu.</p>}

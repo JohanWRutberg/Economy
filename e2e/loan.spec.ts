@@ -6,7 +6,7 @@ test("lån räknas ut, följer med framåt och räknas om vid extra betalning", 
   await page.goto("/budget?ar=2027&manad=1");
   await page.getByRole("button", { name: "Lägg till lån" }).click();
   const d = page.getByRole("dialog");
-  await d.getByLabel("Långivare").fill("Ikano");
+  await d.getByLabel("Namn").fill("Ikano");
   await d.getByLabel("Kvar att betala").fill("12 000");
   await d.getByLabel("Årsränta i procent").fill("12");
   await d.getByLabel("Så betalar du").selectOption("FIXED");

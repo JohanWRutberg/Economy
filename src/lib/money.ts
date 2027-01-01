@@ -13,3 +13,6 @@ export function parseKr(text: string): number | null {
   if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
   return Math.round(Number(clean) * 100);
 }
+
+/** 595 → "5,95 %" */
+export const formatRate = (rate: number) => `${(rate / 100).toLocaleString("sv-SE", { maximumFractionDigits: 2 })} %`;

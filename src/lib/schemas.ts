@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CATEGORY_IDS } from "./categories";
-import { MAX_LOAN_MONTHS, monthlyFor, schedule } from "./loan";
+import { LOAN_KIND_IDS, MAX_LOAN_MONTHS, monthlyFor, schedule } from "./loan";
 import { parseKr } from "./money";
 import { MAX_YEAR, MIN_YEAR } from "./period";
 
@@ -66,7 +66,7 @@ export const event = z.object({
 export const byId = z.object({ id });
 
 export const friendRequest = z.object({ who: z.string().trim().toLowerCase().min(3, "Skriv ett användarnamn eller en e-postadress.").max(254) });
-export const share = z.object({ friendId: id, what: z.enum(["budget", "calendar"]), on: z.boolean() });
+export const share = z.object({ friendId: id, what: z.enum(["budget", "calendar", "loans"]), on: z.boolean() });
 export const message = z.object({ username: z.string().min(1).max(64), body: z.string().trim().min(1, "Skriv något först.").max(2000, "Meddelandet får ha högst 2 000 tecken.") });
 
 export const profile = z.object({ name, username, payday: z.int().min(1, "Välj en dag mellan 1 och 31.").max(31, "Välj en dag mellan 1 och 31.") });
@@ -88,20 +88,26 @@ export const rate = z.string().transform((v, ctx) => {
 });
 export const loan = z.object({
   name: itemFields.name,
+  kind: z.enum(LOAN_KIND_IDS),
   debt: amount.refine((v) => v > 0, "Skriv hur mycket som är kvar av lånet."),
   rate,
   fee: z.literal("").transform(() => 0).or(amount),
   dueDay: itemFields.dueDay,
-  mode: z.enum(["ANNUITY", "STRAIGHT", "FIXED"]),
+  mode: z.enum(["ANNUITY", "STRAIGHT", "FIXED", "REPAY"]),
   months: z.string().trim(),
+  repay: z.string().trim(),
   payment: z.string().trim(),
 }).transform((v, ctx) => {
-  const plan = v.mode === "STRAIGHT" ? "STRAIGHT" as const : "ANNUITY" as const;
+  const plan = v.mode === "STRAIGHT" || v.mode === "REPAY" ? "STRAIGHT" as const : "ANNUITY" as const;
   let monthly: number;
   if (v.mode === "FIXED") {
     const paid = parseKr(v.payment);
     if (!paid) { ctx.addIssue({ code: "custom", path: ["payment"], message: "Skriv vad du betalar varje månad." }); return z.NEVER; }
     monthly = paid - v.fee;
+  } else if (v.mode === "REPAY") {
+    const repay = parseKr(v.repay);
+    if (repay === null) { ctx.addIssue({ code: "custom", path: ["repay"], message: "Skriv hur mycket du amorterar varje månad. Skriv 0 om lånet är amorteringsfritt." }); return z.NEVER; }
+    monthly = repay;
   } else {
     const n = Number(v.months);
     if (!Number.isInteger(n) || n < 1 || n > MAX_LOAN_MONTHS) { ctx.addIssue({ code: "custom", path: ["months"], message: "Skriv antal månader, mellan 1 och 600." }); return z.NEVER; }
@@ -110,11 +116,14 @@ export const loan = z.object({
   const terms = { plan, rate: v.rate, fee: v.fee, monthly };
   const plannedMonths = schedule(v.debt, terms);
   if (!plannedMonths) {
-    ctx.addIssue({ code: "custom", path: [v.mode === "FIXED" ? "payment" : "months"], message: "Lånet blir aldrig betalt. Beloppet behöver vara större än räntan och avgiften." });
+    ctx.addIssue({ code: "custom", path: [{ FIXED: "payment", REPAY: "repay", ANNUITY: "months", STRAIGHT: "months" }[v.mode]], message: v.mode === "REPAY" ? "Med så låg amortering tar lånet mer än 120 år." : "Lånet blir aldrig betalt. Beloppet behöver vara större än räntan och avgiften." });
     return z.NEVER;
   }
-  return { name: v.name, dueDay: v.dueDay, debt: v.debt, terms, months: plannedMonths };
+  return { name: v.name, kind: v.kind, dueDay: v.dueDay, debt: v.debt, terms, months: plannedMonths };
 });
 /** itemId = null skapar ett nytt lån från och med månaden, annars räknas lånet om därifrån. */
 export const saveLoan = z.object({ itemId: id.nullable(), year, month, values: loan });
-export const extraPayment = z.object({ itemId: id, amount: amount.refine((v) => v > 0, "Skriv hur mycket extra du betalar.") });
+/** Tomt eller 0 tar bort den extra betalningen. */
+export const extraPayment = z.object({ itemId: id, amount: z.literal("").transform(() => 0).or(amount) });
+/** keep: vad som ska vara oförändrat när räntan ändras på ett lån med samma summa varje månad. */
+export const changeRate = z.object({ itemId: id, rate, keep: z.enum(["PAYMENT", "END"]) });

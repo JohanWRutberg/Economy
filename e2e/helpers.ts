@@ -43,3 +43,11 @@ export async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel("Lösenord", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Logga in" }).click();
 }
+
+/** Den här månaden och framåt, så som sidan skriver dem. Lånesidan utgår alltid från dagens datum. */
+export function monthFromNow(n: number) {
+  const [y, m] = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date()).split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  const name = d.toLocaleDateString("sv-SE", { month: "long", timeZone: "UTC" });
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, name, label: `${name} ${d.getUTCFullYear()}` };
+}

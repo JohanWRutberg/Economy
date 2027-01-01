@@ -25,7 +25,7 @@ export default function PrivacyPage() {
       <main className="mx-auto max-w-2xl pt-8 leading-relaxed">
         <h1 className="text-4xl">Integritetspolicy</h1>
         <p className="mt-4 text-lg">Economy sparar bara det som behövs för att du ska kunna planera din ekonomi. Vi säljer inga uppgifter, visar ingen reklam och använder inga spårnings- eller analysverktyg.</p>
-        <p className="mt-2 text-sm text-muted">Uppdaterad 31 december 2026</p>
+        <p className="mt-2 text-sm text-muted">Uppdaterad 1 januari 2027</p>
 
         <Part title="Det här sparar vi">
           <ul>
@@ -46,7 +46,7 @@ export default function PrivacyPage() {
 
         <Part title="Vem som kan se dem">
           <ul>
-            <li><strong>Dina vänner</strong> ser namn, användarnamn och profilbild. Budget och kalender ser de bara om du själv väljer att dela dem, och du kan sluta dela när du vill. Den du delar budgeten med kan också se den ihopräknad med sin egen. Delar du en utgift med någon syns den också i den personens budget.</li>
+            <li><strong>Dina vänner</strong> ser namn, användarnamn och profilbild. Budget, lån och kalender ser de bara om du själv väljer att dela dem, och du kan sluta dela när du vill. Delar du budgeten ingår lånen, men du kan också dela bara lånen. Den du delar med kan se uppgifterna ihopräknade med sina egna. Delar du en utgift med någon syns den också i den personens budget.</li>
             <li><strong>Den som sköter Economy</strong> kan se och ändra kontouppgifter och har teknisk åtkomst till databasen, men läser inte din ekonomi eller dina meddelanden utan att du bett om hjälp.</li>
             <li><strong>Våra leverantörer</strong> behandlar uppgifterna åt oss: Vercel kör sidan och Neon lagrar databasen, båda på servrar i Frankfurt. Google skickar våra mejl. Företagen är amerikanska, så uppgifter kan i vissa fall behandlas utanför EU.</li>
           </ul>

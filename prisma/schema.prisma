@@ -159,6 +159,8 @@ model BudgetItem {
   /// Bara för lån, i öre: månadens ränta och skulden efter betalningen
   interest     Int?
   balance      Int?
+  /// Bara för lån, i öre: det som betalas utöver planen. Minus om månaden betalas med mindre.
+  extra        Int      @default(0)
 
   @@unique([userId, seriesId, year, month])
   @@index([sharedWithId, year])
@@ -181,21 +183,47 @@ enum LoanPlan {
   STRAIGHT
 }
 
-/// Villkoren som gäller framåt. Månaderna ligger som BudgetItem med ränta och skuld ifyllda.
+enum LoanKind {
+  MORTGAGE
+  CAR
+  PRIVATE
+  STUDENT
+  CREDIT_CARD
+  INSTALLMENT
+  OTHER
+}
+
+/// Villkoren från lånets första månad. Månaderna ligger som BudgetItem med ränta och skuld ifyllda.
 model Loan {
   id      String       @id @default(cuid(2))
   userId  String
   user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind    LoanKind     @default(OTHER)
   plan    LoanPlan
   /// Årsränta i hundradels procent, 5,95 % = 595
   rate    Int
   /// Avgift per månad i öre
   fee     Int          @default(0)
-  /// ANNUITY: betalning per månad utan avgift. STRAIGHT: amortering per månad. I öre.
+  /// ANNUITY: betalning per månad utan avgift. STRAIGHT: amortering per månad, 0 = amorteringsfritt. I öre.
   monthly Int
   items   BudgetItem[]
+  changes LoanChange[]
 
   @@index([userId])
+}
+
+/// Nya villkor från och med en månad, tills nästa ändring tar över. Samma enheter som i Loan.
+model LoanChange {
+  loanId  String
+  loan    Loan     @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  year    Int
+  month   Int
+  plan    LoanPlan
+  rate    Int
+  fee     Int
+  monthly Int
+
+  @@id([loanId, year, month])
 }
 
 // ─── Kalender ────────────────────────────────────────────────────────
@@ -238,6 +266,8 @@ model Share {
   viewer   User    @relation("viewer", fields: [viewerId], references: [id], onDelete: Cascade)
   budget   Boolean @default(false)
   calendar Boolean @default(false)
+  /// Bara lånen. Den som får se budgeten ser dem ändå.
+  loans    Boolean @default(false)
 
   @@id([ownerId, viewerId])
   @@index([viewerId])

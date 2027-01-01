@@ -1,0 +1,204 @@
+import { expect, type Page, test } from "@playwright/test";
+import { monthFromNow, signUp } from "./helpers";
+
+const kr = (n: number) => new RegExp(`^${n.toLocaleString("sv-SE").replace(/\s/g, "\\s")}$`);
+const budget = (n: number) => { const { year, month } = monthFromNow(n); return `/budget?ar=${year}&manad=${month}`; };
+
+async function addLoan(page: Page, v: { name: string; kind: string; debt: string; rate: string; repay: string }) {
+  await page.goto("/lan");
+  await page.getByRole("button", { name: "Lägg till lån" }).click();
+  const d = page.getByRole("dialog");
+  await d.getByLabel("Namn").fill(v.name);
+  await d.getByLabel("Typ av lån").selectOption({ label: v.kind });
+  await d.getByLabel("Kvar att betala").fill(v.debt);
+  await d.getByLabel("Årsränta i procent").fill(v.rate);
+  await d.getByLabel("Så betalar du").selectOption("REPAY");
+  await d.getByLabel("Amortering per månad").fill(v.repay);
+  await d.getByRole("button", { name: "Lägg till lånet" }).click();
+  await expect(d).toBeHidden();
+}
+/** Öppnar en månad i uppställningen. Bara innevarande år är utfällt från början. */
+async function openMonth(page: Page, loan: string, n: number) {
+  const { year, label } = monthFromNow(n);
+  const button = page.getByRole("button", { name: `Ändra ${loan} i ${label}` });
+  const group = page.getByRole("button", { name: `Visa månaderna ${year}` });
+  await expect(group).toBeVisible();
+  if ((await group.getAttribute("aria-expanded")) === "false") await group.click();
+  await button.click();
+  return page.getByRole("dialog");
+}
+
+test("lånesidan: lägg till, ändra ränta och betala extra i valfri ordning, och budgeten följer med", async ({ browser }) => {
+  const { page } = await signUp(browser, "Lova");
+  await addLoan(page, { name: "Billånet", kind: "Billån", debt: "12 000", rate: "12", repay: "1 000" });
+  await expect(page.getByText(`Färdigbetalt ${monthFromNow(11).label}`)).toBeVisible();
+
+  // Samma belopp ligger direkt bland utgifterna, även kommande månader.
+  await page.goto(budget(0));
+  await expect(page.getByRole("button", { name: /Ändra Billånet, 1\s120 kr/ })).toBeVisible();
+  await page.goto(budget(3));
+  await expect(page.getByRole("button", { name: /Ändra Billånet, 1\s090 kr/ })).toBeVisible();
+
+  await page.goto("/lan");
+  await page.getByRole("region", { name: "Lånet" }).getByRole("link", { name: /Billånet/ }).click();
+  await expect(page.getByRole("heading", { name: "Billånet" })).toBeVisible();
+
+  // Först en planerad ränteändring, sedan en extra betalning före den. Båda ska gälla.
+  let d = await openMonth(page, "Billånet", 5);
+  await d.getByLabel(/Ny ränta från/).fill("24");
+  await d.getByRole("button", { name: "Ändra räntan" }).click();
+  await expect(d).toBeHidden();
+  d = await openMonth(page, "Billånet", 2);
+  await d.getByLabel(/Betala extra i/).fill("2 000");
+  await d.getByRole("button", { name: "Räkna om" }).click();
+  await expect(d).toBeHidden();
+  const timeline = page.getByRole("region", { name: "Tidslinje" });
+  await expect(timeline.getByText("Räntan ändras från 12 % till 24 %")).toBeVisible();
+  await expect(timeline.getByText(/2\s000 kr betalas extra/)).toBeVisible();
+  await expect(timeline.getByText("Lånet är färdigbetalt")).toBeVisible();
+
+  const inBudget = async (n: number, amount: number) => {
+    await page.goto(budget(n));
+    await expect(page.getByRole("button", { name: new RegExp(`Ändra Billånet, ${String(amount).replace(/(\d)(\d{3})$/, "$1\\s$2")} kr`) })).toBeVisible();
+  };
+  await inBudget(2, 3_100); // 1 000 + 2 000 + 1 % av 10 000
+  await inBudget(3, 1_070); // 1 % av 7 000, fortfarande gamla räntan
+  await inBudget(5, 1_100); // 2 % av 5 000
+  await page.goto(budget(10));
+  await expect(page.getByText("Billånet")).toHaveCount(0);
+
+  // Ångra den extra betalningen. Räntan från månad fem ligger kvar.
+  await page.goto("/lan");
+  await page.getByRole("region", { name: "Lånet" }).getByRole("link", { name: /Billånet/ }).click();
+  d = await openMonth(page, "Billånet", 2);
+  await expect(d.getByLabel(/Betala extra i/)).toHaveValue(/^2\s000$/);
+  await d.getByLabel(/Betala extra i/).fill("");
+  await d.getByRole("button", { name: "Räkna om" }).click();
+  await expect(d).toBeHidden();
+  await expect(timeline.getByText(/betalas extra/)).toHaveCount(0);
+  await inBudget(5, 1_140); // 2 % av 7 000
+
+  // När lånet tas bort försvinner det ur budgeten också.
+  await page.goto("/lan");
+  await page.getByRole("region", { name: "Lånet" }).getByRole("link", { name: /Billånet/ }).click();
+  await page.getByRole("button", { name: "Ändra lånet" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Ta bort lånet från/ }).click();
+  await expect(page.getByRole("heading", { name: "Inga lån" })).toBeVisible();
+  await page.goto(budget(0));
+  await expect(page.getByText("Billånet")).toHaveCount(0);
+});
+
+test("lån delas med en vän: syns, räknas ihop och går inte att ändra", async ({ browser }) => {
+  const [anna, bo] = await Promise.all([signUp(browser, "Alva"), signUp(browser, "Bosse")]);
+  await Promise.all([
+    addLoan(anna.page, { name: "Bolånet", kind: "Bolån", debt: "2 000 000", rate: "3", repay: "0" }),
+    addLoan(bo.page, { name: "Kortet", kind: "Kreditkort", debt: "10 000", rate: "18", repay: "1 000" }),
+  ]);
+  await expect(anna.page.getByRole("region", { name: "Kvar att betala" })).toContainText("Inget slutdatum");
+  await anna.page.getByRole("region", { name: "Lånet" }).getByRole("link", { name: /Bolånet/ }).click();
+  await expect(anna.page.getByRole("heading", { name: "Bolånet" })).toBeVisible();
+  const url = anna.page.url();
+
+  // Utan delning går lånet inte att se ens med direktlänk.
+  await bo.page.goto(url);
+  await expect(bo.page).toHaveURL(/\/lan$/);
+
+  await bo.page.goto("/vanner");
+  await bo.page.getByLabel("Användarnamn eller e-post").fill(anna.username);
+  await bo.page.getByRole("button", { name: "Skicka förfrågan" }).click();
+  await expect(bo.page.getByText("Väntar på svar")).toBeVisible();
+  await bo.page.goto(url);
+  await expect(bo.page).toHaveURL(/\/lan$/);
+  await anna.page.goto("/vanner");
+  await anna.page.getByRole("button", { name: "Acceptera" }).click();
+  const budgetSwitch = anna.page.getByRole("switch", { name: "Budget och statistik" });
+  const share = anna.page.getByRole("switch", { name: "Lån" });
+  await share.click();
+  await expect(share).toBeChecked();
+  await expect(share).toBeEnabled();
+  await expect(budgetSwitch).not.toBeChecked();
+
+  // Bara lånen är delade, inget annat.
+  for (const path of ["/budget?van=", "/budget?ihop=", "/statistik?van=", "/kalender?van="]) {
+    await bo.page.goto(path + anna.username);
+    await expect(bo.page.getByRole("heading", { name: "Det här delas inte med dig" })).toBeVisible();
+  }
+  await bo.page.goto("/budget");
+  await expect(bo.page.getByRole("navigation", { name: "Vems budget" })).toHaveCount(0);
+
+  await bo.page.goto("/vanner");
+  await bo.page.getByRole("main").getByRole("link", { name: "Lån" }).click();
+  await expect(bo.page.getByRole("region", { name: "Kvar att betala" })).toContainText(/2\s000\s000 kr/);
+  await expect(bo.page.getByRole("button", { name: "Lägg till lån" })).toHaveCount(0);
+  await bo.page.getByRole("link", { name: "Tillsammans" }).click();
+  await expect(bo.page.getByRole("region", { name: "Kvar att betala" })).toContainText(/2\s010\s000 kr/);
+  await bo.page.getByRole("region", { name: "Lånen" }).getByRole("link", { name: /Bolånet/ }).click();
+  await expect(bo.page.getByText("Det här delar Alva med dig")).toBeVisible();
+  await expect(bo.page.getByRole("button", { name: /^Ändra/ })).toHaveCount(0);
+  await expect(bo.page.getByRole("cell", { name: kr(5_000) }).first()).toBeVisible();
+
+  // Lånen ingår i budgeten. Slås budgeten av är de fortfarande delade, tills även de slås av.
+  await budgetSwitch.click();
+  await expect(budgetSwitch).toBeChecked();
+  await expect(budgetSwitch).toBeEnabled();
+  await expect(share).toBeChecked();
+  await expect(share).toBeDisabled();
+  await budgetSwitch.click();
+  await expect(budgetSwitch).not.toBeChecked();
+  await expect(share).toBeEnabled();
+  await share.click();
+  await expect(share).not.toBeChecked();
+  await expect(share).toBeEnabled();
+  await bo.page.goto(url);
+  await expect(bo.page).toHaveURL(/\/lan$/);
+  await bo.page.goto(`/lan?van=${anna.username}`);
+  await expect(bo.page.getByRole("heading", { name: "Det här delas inte med dig" })).toBeVisible();
+});
+
+test("ett lån som två delar visar inte hela betalningen för en tredje", async ({ browser }) => {
+  const [anna, bo, cia] = await Promise.all([signUp(browser, "Annika"), signUp(browser, "Bertil"), signUp(browser, "Cia")]);
+  const befriend = async (a: typeof anna, b: typeof anna) => {
+    await a.page.goto("/vanner");
+    await a.page.getByLabel("Användarnamn eller e-post").fill(b.username);
+    await a.page.getByRole("button", { name: "Skicka förfrågan" }).click();
+    await expect(a.page.getByText("Väntar på svar")).toBeVisible();
+    await b.page.goto("/vanner");
+    await b.page.getByRole("button", { name: "Acceptera" }).click();
+    await expect(b.page.getByRole("switch", { name: "Budget och statistik" })).toBeVisible();
+  };
+  const share = async (page: Page, username: string) => {
+    await page.goto("/vanner");
+    const s = page.getByRole("listitem").filter({ hasText: `@${username}` }).getByRole("switch", { name: "Budget och statistik" });
+    await s.click();
+    await expect(s).toBeChecked();
+    await expect(s).toBeEnabled();
+  };
+  await befriend(anna, bo);
+  await befriend(anna, cia);
+  await share(anna.page, bo.username);
+  await share(anna.page, cia.username);
+  await share(bo.page, anna.username);
+  await addLoan(anna.page, { name: "Huslånet", kind: "Bolån", debt: "120 000", rate: "0", repay: "3 000" });
+  await anna.page.getByRole("region", { name: "Lånet" }).getByRole("link", { name: /Huslånet/ }).click();
+  await anna.page.getByRole("button", { name: "Ändra lånet" }).click();
+  const d = anna.page.getByRole("dialog");
+  await d.getByText(/Dela lånet från/).click();
+  await d.getByLabel("Dela med").selectOption({ label: "Bertil" });
+  await d.getByRole("button", { name: "Spara delningen" }).click();
+  await expect(d).toBeHidden();
+
+  await bo.page.goto("/lan");
+  const received = bo.page.getByRole("region", { name: "Delas med dig" });
+  await expect(received).toContainText(/Annika äger lånet\. Din del i .* är 1\s500 kr/);
+  await received.getByRole("link", { name: "Visa" }).click();
+  await expect(bo.page.getByRole("heading", { name: "Huslånet" })).toBeVisible();
+
+  await cia.page.goto(`/lan?van=${anna.username}`);
+  const main = cia.page.locator("main");
+  await expect(main.getByText("Huslånet").first()).toBeVisible();
+  await expect(main).toContainText(/1\s500 kr/);
+  await expect(main).not.toContainText(/3\s000/);
+  await expect(main).not.toContainText("Bertil");
+  await cia.page.goto(anna.page.url());
+  await expect(cia.page).toHaveURL(/\/lan$/);
+});

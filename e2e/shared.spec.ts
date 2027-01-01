@@ -117,7 +117,7 @@ test("gemensamt lån: delningen finns kvar när lånet räknas om", async ({ bro
   await anna.page.goto(JAN);
   await anna.page.getByRole("button", { name: "Lägg till lån" }).click();
   const dialog = anna.page.getByRole("dialog");
-  await dialog.getByLabel("Långivare").fill("Bolån");
+  await dialog.getByLabel("Namn").fill("Bolån");
   await dialog.getByLabel("Kvar att betala").fill("12 000");
   await dialog.getByLabel("Årsränta i procent").fill("0");
   await dialog.getByLabel("Månader kvar").fill("12");

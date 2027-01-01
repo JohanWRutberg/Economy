@@ -8,7 +8,7 @@ import { ownerPart } from "@/lib/split";
 import { type BudgetView, getHousehold } from "./friends";
 
 const salariesUntil = (userId: string, year: number) => db.salary.findMany({ where: { userId, year: { lte: year } }, omit: { id: true, userId: true } });
-const itemsWhere = { omit: { createdAt: true }, orderBy: { createdAt: "asc" } } as const;
+const itemsWhere = { omit: { createdAt: true, extra: true }, orderBy: { createdAt: "asc" } } as const;
 
 /** Inkomsterna månad för månad. Inkomster delas aldrig, så de går att räkna ut var för sig. */
 const incomes = cache(async (userId: string, year: number) => {
@@ -40,7 +40,8 @@ export const getYear = cache(async (userId: string, year: number, viewerId: stri
     const partner = household[at];
     const part = ownerPart(item.amount, { split, ownerPercent }, income.get(ownerId)?.[item.month - 1] ?? 0, income.get(sharedWithId)?.[item.month - 1] ?? 0);
     const amount = mine ? part : item.amount - part;
-    if (viewerId !== userId && viewerId !== partner.id) return { ...item, amount };
+    // Ränta och skuld hör till hela lånet, så de skulle avslöja summan.
+    if (viewerId !== userId && viewerId !== partner.id) return { ...item, amount, interest: null, balance: null };
     return { ...item, amount, shared: { full: item.amount, mine, partnerId: partner.id, partner: short[at], split, ownerPercent } };
   });
   return summarizeYear(year, salaries, items);

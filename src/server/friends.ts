@@ -5,12 +5,15 @@ import { shortNames } from "@/lib/names";
 
 export const publicUser = { id: true, name: true, username: true, image: true } as const;
 export type PublicUser = { id: string; name: string; username: string; image: string | null };
+/** Lånen ingår i budgeten, så loans är sant också när bara budgeten är delad. */
+export type Shared = { budget: boolean; calendar: boolean; loans: boolean };
+const sharedFrom = (s: Shared | null | undefined): Shared => ({ budget: s?.budget ?? false, calendar: s?.calendar ?? false, loans: Boolean(s?.budget || s?.loans) });
 export type Friend = PublicUser & {
   friendshipId: string;
   /** Vad jag delar med vännen */
-  given: { budget: boolean; calendar: boolean };
+  given: Shared;
   /** Vad vännen delar med mig */
-  received: { budget: boolean; calendar: boolean };
+  received: Shared;
 };
 
 export const pairKey = (a: string, b: string) => [a, b].sort().join(":");
@@ -29,10 +32,7 @@ export const getFriends = cache(async (userId: string) => {
     }),
     db.share.findMany({ where: { OR: [{ ownerId: userId }, { viewerId: userId }] } }),
   ]);
-  const share = (ownerId: string, viewerId: string) => {
-    const s = shares.find((x) => x.ownerId === ownerId && x.viewerId === viewerId);
-    return { budget: s?.budget ?? false, calendar: s?.calendar ?? false };
-  };
+  const share = (ownerId: string, viewerId: string) => sharedFrom(shares.find((x) => x.ownerId === ownerId && x.viewerId === viewerId));
   const other = (r: (typeof rows)[number]) => (r.requesterId === userId ? r.addressee : r.requester);
   const friends: Friend[] = rows
     .filter((r) => r.status === "ACCEPTED")
@@ -53,7 +53,7 @@ export const getHousehold = async (userId: string) => (await getFriends(userId))
  * Vems uppgifter ska visas? Utan ?van= är det mina egna. Med en vän krävs både
  * accepterad vänskap och att vännen har slagit på delning. Annars null.
  */
-export async function resolveOwner(me: PublicUser & { payday: number }, van: string | string[] | undefined, what: "budget" | "calendar") {
+export async function resolveOwner(me: PublicUser & { payday: number }, van: string | string[] | undefined, what: keyof Shared) {
   if (!van) return { owner: { id: me.id, name: me.name, username: me.username, image: me.image, payday: me.payday }, readOnly: false };
   const owner = await db.user.findUnique({ where: { username: String(van) }, select: { ...publicUser, payday: true } });
   if (!owner) return null;
@@ -62,7 +62,7 @@ export async function resolveOwner(me: PublicUser & { payday: number }, van: str
     areFriends(me.id, owner.id),
     db.share.findUnique({ where: { ownerId_viewerId: { ownerId: owner.id, viewerId: me.id } } }),
   ]);
-  return friends && share?.[what] ? { owner, readOnly: true } : null;
+  return friends && sharedFrom(share)[what] ? { owner, readOnly: true } : null;
 }
 
 export type Owner = PublicUser & { payday: number };
@@ -76,10 +76,10 @@ export type BudgetView = {
   extra: { van?: string; ihop?: string };
 };
 
-/** Vilken budget ska visas? ?van= visar en väns, ?ihop= lägger ihop den med min. Båda går genom resolveOwner. */
-export async function resolveBudget(me: Owner, params: Record<string, string | string[] | undefined>): Promise<BudgetView | null> {
+/** Vems budget eller lån ska visas? ?van= visar en väns, ?ihop= lägger ihop dem med mina. Båda går genom resolveOwner. */
+export async function resolveBudget(me: Owner, params: Record<string, string | string[] | undefined>, what: "budget" | "loans" = "budget"): Promise<BudgetView | null> {
   const together = Boolean(params.ihop);
-  const access = await resolveOwner(me, together ? params.ihop : params.van, "budget");
+  const access = await resolveOwner(me, together ? params.ihop : params.van, what);
   if (!access) return null;
   const mine = { id: me.id, name: me.name, username: me.username, image: me.image, payday: me.payday };
   const named = (people: Owner[]) => { const short = shortNames(people); return people.map((p, i) => ({ ...p, short: short[i] })); };
