@@ -1,5 +1,5 @@
 "use client";
-import { ChevronsRight, Pencil } from "lucide-react";
+import { ChevronsRight, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import type { MonthSummary, SeriesRow } from "@/lib/budget";
@@ -13,13 +13,14 @@ import { copyDecember, setCell } from "@/server/budget-actions";
 import { changeWish } from "@/server/wish-actions";
 import { Button } from "../ui/button";
 import { useAction } from "../use-action";
+import { DeleteRow } from "./delete-row";
 import { RollOne } from "./roll-forward";
 import { WishDialog, type WishTarget } from "./wish";
 
 type YearMonth = Pick<MonthSummary, "month" | "income" | "spent" | "left">;
 type Props = { year: number; now: Period; months: YearMonth[]; incomes: SeriesRow[]; expenses: SeriesRow[]; readOnly: boolean; canCopy: boolean; /** Serierna som går att rulla vidare */ rollable: string[]; /** När det är den önskade budgeten som visas: dess ändringar, och de verkliga månaderna */ wish?: { state: WishState; real: YearMonth[] }; extra?: Record<string, string | undefined> };
 
-const first = "sticky left-0 z-10 min-w-40 max-w-46 bg-surface pr-2 pl-4 text-left font-medium";
+const first = "sticky left-0 z-10 min-w-40 max-w-46 bg-surface lg:max-w-56 lg:min-w-56 pr-2 pl-4 text-left font-medium";
 const cell = "num h-10 min-w-[4.6rem] px-2 text-right";
 
 const move = (from: HTMLElement, row: number, col: number) => from.closest("table")?.querySelector<HTMLInputElement>(`[data-cell="${row}-${col}"]`)?.focus();
@@ -27,6 +28,7 @@ const move = (from: HTMLElement, row: number, col: number) => from.closest("tabl
 export function YearTable({ year, now, months, incomes, expenses, readOnly, canCopy, rollable, wish, extra }: Props) {
   const [pending, run] = useAction();
   const [rolling, setRolling] = useState<SeriesRow | null>(null);
+  const [deleting, setDeleting] = useState<SeriesRow | null>(null);
   const [target, setTarget] = useState<WishTarget | null>(null);
   const total = (k: keyof Omit<YearMonth, "month">) => months.reduce((n, m) => n + m[k], 0);
   const isNow = (m: number) => year === now.year && m === now.month;
@@ -56,9 +58,15 @@ export function YearTable({ year, now, months, incomes, expenses, readOnly, canC
       <th scope="row" className={cn(first, "group-hover:bg-sunken")}>
         <span className="flex items-center gap-2">
           {r.kind === "EXPENSE" && <span className="size-2 shrink-0 rounded-full" style={{ background: categoryColor(r.category) }} />}
-          <span className="min-w-0" title={r.who ? `${r.name}, ${r.who}` : r.name}><span className="block truncate">{r.name}</span>{r.who && <span className="block truncate text-xs text-muted">{r.who}</span>}{r.cells.flatMap((c, i) => (c?.raise ? [<span key={i} className="block text-xs font-normal text-muted">{raiseText(c.raise, `i ${MONTHS[i].toLowerCase()}`)}</span>] : []))}</span>
-          {wish && !readOnly && !r.foreign && <button type="button" onClick={() => setTarget({ row: r, period: { year, month: isNow(now.month) ? now.month : 1 }, scope: "forward" })} aria-label={`Ändra ${r.name} framåt`} title="Ändra eller ta bort från en viss månad" className="ml-auto grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"><Pencil className="size-4" /></button>}
-          {!wish && !readOnly && !r.loan && !r.foreign && rollable.includes(r.seriesId) && <button type="button" onClick={() => setRolling(r)} aria-label={`Rulla på ${r.name}`} title="Rulla på i upp till tio år" className="ml-auto grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"><ChevronsRight className="size-4" /></button>}
+          {/* På mobilen ligger knapparna under namnet, annars får det inte plats. */}
+          <span className={cn("min-w-0 flex-1", wish ? "flex items-center gap-2" : "lg:flex lg:items-center lg:gap-2")}>
+          <span className="block min-w-0 flex-1" title={r.who ? `${r.name}, ${r.who}` : r.name}><span className="line-clamp-2 break-words">{r.name}</span>{r.who && <span className="block truncate text-xs text-muted">{r.who}</span>}{r.cells.flatMap((c, i) => (c?.raise ? [<span key={i} className="block text-xs font-normal text-muted">{raiseText(c.raise, `i ${MONTHS[i].toLowerCase()}`)}</span>] : []))}</span>
+          <span className={cn("flex shrink-0", !wish && "-ml-2 lg:ml-0")}>
+          {wish && !readOnly && !r.foreign && <button type="button" onClick={() => setTarget({ row: r, period: { year, month: isNow(now.month) ? now.month : 1 }, scope: "forward" })} aria-label={`Ändra ${r.name} framåt`} title="Ändra eller ta bort från en viss månad" className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"><Pencil className="size-4" /></button>}
+          {!wish && !readOnly && !r.loan && !r.foreign && rollable.includes(r.seriesId) && <button type="button" onClick={() => setRolling(r)} aria-label={`Rulla på ${r.name}`} title="Rulla på i upp till tio år" className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"><ChevronsRight className="size-4" /></button>}
+          {!wish && !readOnly && !r.foreign && <button type="button" onClick={() => setDeleting(r)} aria-label={`Ta bort ${r.name}`} title="Ta bort hela raden" className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-neg/10 hover:text-neg"><Trash2 className="size-4" /></button>}
+          </span>
+          </span>
         </span>
       </th>
       {r.cells.map((c, i) => {
@@ -116,7 +124,7 @@ export function YearTable({ year, now, months, incomes, expenses, readOnly, canC
                   <Link href={periodHref("/budget", { year, month: i + 1 }, extra)} aria-label={`Öppna ${MONTHS[i]} ${year}`} className="inline-flex min-h-10 items-center rounded-lg px-2 font-semibold underline-offset-4 hover:underline">{m}</Link>
                 </th>
               ))}
-              <th scope="col" className="pr-4 text-right font-semibold">Hela året</th>
+              <th scope="col" className="pr-4 text-right font-semibold whitespace-nowrap">Hela året</th>
             </tr>
           </thead>
           <tbody>
@@ -132,10 +140,11 @@ export function YearTable({ year, now, months, incomes, expenses, readOnly, canC
           </tbody>
         </table>
       </div>
+      <DeleteRow row={deleting} year={year} onClose={() => setDeleting(null)} />
       <RollOne row={rolling} onClose={() => setRolling(null)} />
       {wish && <WishDialog target={target} state={wish.state} onClose={() => setTarget(null)} />}
       {wish && !readOnly && <p className="text-sm text-muted">Klicka på ett belopp för att ändra det, eller töm rutan för att ta bort posten den månaden. Pennan bredvid namnet ändrar eller tar bort posten från en viss månad och framåt. Det du har ändrat är markerat, och håller du pekaren över ser du det verkliga beloppet. Skriv tillbaka det så följer rutan den verkliga budgeten igen.</p>}
-      {!wish && !readOnly && <p className="text-sm text-muted">Pilarna bredvid namnet rullar räkningen vidare, i upp till tio år. Klicka på ett belopp för att ändra det. Töm rutan för att ta bort posten den månaden. Lönen, årets löneökning och månaden då den kommer ändrar du i månadsvyn. Ändrar du ett lån räknas månaderna efter om. Delade utgifter visar din del och ändras i månadsvyn. Piltangenterna flyttar upp och ner.</p>}
+      {!wish && !readOnly && <p className="text-sm text-muted">Pilarna bredvid namnet rullar räkningen vidare, i upp till tio år, och papperskorgen tar bort hela raden. Klicka på ett belopp för att ändra det. Töm rutan för att ta bort posten den månaden. Lönen, årets löneökning och månaden då den kommer ändrar du i månadsvyn. Ändrar du ett lån räknas månaderna efter om. Delade utgifter visar din del och ändras i månadsvyn. Piltangenterna flyttar upp och ner.</p>}
     </div>
   );
 }

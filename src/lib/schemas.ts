@@ -58,6 +58,8 @@ export const addWish = z.object({ ...itemFields, kind: z.enum(["INCOME", "EXPENS
 export const stepWish = z.object({ redo: z.boolean() });
 export const shareItem = z.object({ ...sharing, id });
 export const deleteItem = z.object({ id, scope });
+export const series = z.object({ seriesId: id });
+export const deleteSeries = z.object({ seriesId: id, fromYear: year.nullable() });
 export const setPaid = z.object({ id, paid: z.boolean() });
 export const setCell = z.object({ seriesId: id, year, month, amount: z.union([z.literal("").transform(() => null), amount]) });
 export const rollForward = z.object({ series: z.array(z.object({ seriesId: id, repeat: z.enum(["MONTH", "YEAR"]) })).min(1, "Välj minst en räkning.").max(500), untilYear: year });

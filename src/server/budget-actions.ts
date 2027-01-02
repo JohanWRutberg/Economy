@@ -67,6 +67,28 @@ export async function deleteItem(input: unknown) {
   });
 }
 
+/** Alla månader på en egen rad, så att man ser vad som försvinner innan man tar bort den. */
+export async function getSeries(input: unknown) {
+  return run(s.series, input, async ({ seriesId }, user) => {
+    const rows = await db.budgetItem.findMany({ where: { userId: user.id, seriesId }, orderBy: [{ year: "asc" }, { month: "asc" }], select: { year: true, month: true, amount: true, paid: true } });
+    if (!rows.length) throw new UserError("Raden finns inte längre. Ladda om sidan.");
+    return rows;
+  }, { refresh: false });
+}
+
+/** Tar bort en hel rad, eller allt från och med januari ett år. Lånet följer med när inga månader är kvar. */
+export async function deleteSeries(input: unknown) {
+  return run(s.deleteSeries, input, async ({ seriesId, fromYear }, user) => {
+    const where = { userId: user.id, seriesId };
+    await db.$transaction(async (tx) => {
+      const loans = await tx.budgetItem.findMany({ where: { ...where, loanId: { not: null } }, distinct: ["loanId"], select: { loanId: true } });
+      const { count } = await tx.budgetItem.deleteMany({ where: { ...where, ...(fromYear && { year: { gte: fromYear } }) } });
+      if (!count) throw new UserError("Raden finns inte längre. Ladda om sidan.");
+      await tx.loan.deleteMany({ where: { userId: user.id, id: { in: loans.flatMap((l) => l.loanId ?? []) }, items: { none: {} } } });
+    });
+  });
+}
+
 /** Ändrar delningen från och med månaden, utan att röra något annat. Används för lån. */
 export async function shareItem(input: unknown) {
   return run(s.shareItem, input, async ({ id, ...sharing }, user) => {
