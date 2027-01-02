@@ -6,7 +6,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/cn";
+import type { LatestMessage } from "@/server/chat";
 import type { CurrentUser } from "@/server/session";
+import { MessageNotice } from "../social/message-notice";
 import { Avatar } from "../ui/avatar";
 import { Logo } from "../ui/guilloche";
 import { RoleBadge } from "../ui/role-badge";
@@ -21,14 +23,14 @@ const LINKS = [
   { href: "/vanner", label: "Vänner", icon: Users },
 ] as const;
 
-type Badges = { messages: number; requests: number };
+type Badges = { messages: number; requests: number; latest: LatestMessage | null };
 
 function Badge({ n, className }: { n: number; className?: string }) {
   if (!n) return null;
   return <span className={cn("num grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-xs font-bold text-surface", className)}>{n > 99 ? "99+" : n}</span>;
 }
 
-/** Räknar olästa meddelanden och vänförfrågningar medan fliken är synlig. */
+/** Räknar olästa meddelanden och vänförfrågningar medan fliken är synlig, och direkt när man kommer tillbaka till den. */
 function useBadges(initial: Badges) {
   const [badges, setBadges] = useState(initial);
   const [seen, setSeen] = useState(initial);
@@ -41,8 +43,9 @@ function useBadges(initial: Badges) {
       if (r?.ok) setBadges(await r.json());
     };
     const first = setTimeout(load, 1500);
-    const timer = setInterval(load, 15_000);
-    return () => { clearTimeout(first); clearInterval(timer); };
+    const timer = setInterval(load, 10_000);
+    document.addEventListener("visibilitychange", load);
+    return () => { clearTimeout(first); clearInterval(timer); document.removeEventListener("visibilitychange", load); };
   }, [pathname]);
   return badges;
 }
@@ -100,6 +103,7 @@ export function Nav({ user, badges: initial }: { user: CurrentUser; badges: Badg
           ))}
         </ul>
       </nav>
+      <MessageNotice userId={user.id} latest={badges.latest} />
     </>
   );
 }

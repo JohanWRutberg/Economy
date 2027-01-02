@@ -53,7 +53,7 @@ export default function PrivacyPage() {
         </Part>
 
         <Part title="Kakor">
-          <p>Vi använder bara kakor som krävs för att logga in dig och hålla dig inloggad. Ditt val av ljust eller mörkt läge sparas i din webbläsare.</p>
+          <p>Vi använder bara kakor som krävs för att logga in dig och hålla dig inloggad. Ditt val av ljust eller mörkt läge, hur du sorterar utgifter och när du senast fick veta om ett nytt chattmeddelande sparas i din webbläsare.</p>
         </Part>
 
         <Part title="Så länge sparar vi dem">

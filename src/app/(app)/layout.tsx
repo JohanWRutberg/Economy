@@ -5,8 +5,8 @@ import { requireUser } from "@/server/session";
 
 async function UserNav() {
   const user = await requireUser();
-  const { messages, requests } = await getBadges(user.id);
-  return <Nav user={user} badges={{ messages, requests }} />;
+  const { messages, requests, latest } = await getBadges(user.id);
+  return <Nav user={user} badges={{ messages, requests, latest }} />;
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
