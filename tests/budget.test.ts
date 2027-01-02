@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Item, mergeYears, raiseAt, salaryRows, type SalaryRow, salaryFor, summarize, summarizeYear, toRows, yearTotals } from "@/lib/budget";
+import { type Item, mergeYears, monthlyAverage, raiseAt, salaryOfYear, salaryRows, type SalaryRow, salaryFor, summarize, summarizeYear, toRows } from "@/lib/budget";
 import { formatKr, parseKr, percentChange, signedWhole } from "@/lib/money";
 import { shortNames } from "@/lib/names";
 import { raiseText } from "@/lib/raise";
@@ -55,13 +55,24 @@ describe("månad", () => {
     expect(salaryRows([{ ...people[0], months: summarizeYear(2026, [salary({})], []) }])).toEqual([]);
   });
 
-  it("räknar ihop året likadant med lönen som post och som lön", () => {
-    const months = summarizeYear(2027, [salary({ month: 3 })], [item({}), item({ kind: "INCOME", seriesId: "b", category: "inkomst", amount: 125_000 })]);
-    const t = yearTotals(months);
-    expect(t).toMatchObject({ other: 125_000, spent: 861_400, monthsIn: 11, monthsOut: 1 });
-    expect(t.salary + t.other - t.spent).toBe(t.left);
-    const asItems = summarizeYear(2027, [], [...months.flatMap((m) => m.incomes), ...months.flatMap((m) => m.expenses), ...salaryRows([{ id: "a", who: "A", months }])[0].cells.flatMap((c) => c ?? [])]);
-    expect(yearTotals(asItems)).toEqual(t);
+  it("jämför månadslön med månadslön, även när året innan bara har en månad", () => {
+    const salaries = [salary({ year: 2026, month: 12 }), salary({ raise: 200, raiseMonth: 7 })];
+    const row = (year: number) => salaryRows([{ id: "a", who: "A", months: summarizeYear(year, salaries, []) }])[0];
+    const was = salaryOfYear(row(2026))!, now = salaryOfYear(row(2027))!;
+    expect(was).toMatchObject({ gross: 4_000_000, months: 1, yearGross: 4_000_000 });
+    expect(now).toMatchObject({ gross: 4_080_000, months: 12, yearGross: 6 * 4_000_000 + 6 * 4_080_000 });
+    expect(now.net / was.net).toBeCloseTo(1.02, 1);
+    expect(now.yearNet).toBe(row(2027).total);
+    expect(salaryOfYear(undefined)).toBeNull();
+    // En önskad nettolön har inget känt brutto.
+    expect(salaryOfYear({ ...row(2027), cells: row(2027).cells.map((c) => c && { ...c, gross: null }) })).toMatchObject({ gross: null, yearGross: null });
+  });
+
+  it("räknar snittet på de månader som är ifyllda", () => {
+    const one = monthlyAverage(summarizeYear(2027, [], [item({}), item({ kind: "INCOME", seriesId: "b", category: "inkomst", amount: 1_000_000 })]));
+    expect(one).toEqual({ filled: 1, income: 1_000_000, spent: 861_400, left: 138_600, monthsIn: 1, monthsOut: 1 });
+    expect(monthlyAverage(summarizeYear(2027, [], [item({}), item({ month: 2, amount: 138_600 })])).spent).toBe(500_000);
+    expect(monthlyAverage(summarizeYear(2027, [], []))).toMatchObject({ filled: 0, spent: 0 });
   });
 
   it("samlar en serie på en rad i årsvyn", () => {

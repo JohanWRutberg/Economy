@@ -4,9 +4,9 @@ import { signUp } from "./helpers";
 const table = (page: Page, year: number) => page.getByRole("region", { name: `Budget ${year}` });
 const kr = (n: number) => n.toLocaleString("sv-SE").replace(/\s/g, "\\s");
 
-async function salary(page: Page, gross: string, raise: string, month: string) {
+async function salary(page: Page, gross: string, raise: string, month: string, from = "ar=2027&manad=1") {
   const d = page.getByRole("dialog");
-  await page.goto("/budget?ar=2027&manad=1");
+  await page.goto(`/budget?${from}`);
   await page.getByRole("button", { name: "Lägg in lön" }).click();
   await d.getByLabel("Bruttolön per månad").fill(gross);
   await d.getByLabel("Löneökning per år, i procent").fill(raise);
@@ -55,14 +55,14 @@ test("löneökningen syns i årsvyn, mot utgifterna och i den önskade budgeten,
   // Nytt år: lönen upp, utgifterna ner med billånet.
   await page.getByRole("navigation", { name: "Välj period" }).getByRole("link", { name: "Visa 2028" }).click();
   const change = page.getByRole("region", { name: "2028 jämfört med 2027" });
-  await expect(change).toContainText(/Inkomsterna ökar med .* och utgifterna minskar med 24\s000 kr/);
-  await expect(change.getByRole("row", { name: /^Utgifter/ })).toContainText(/−24\s000−20\s%/);
-  await expect(change.getByRole("row", { name: /^Lön efter skatt/ })).toContainText(/\+1,\d\s%|\+2\s%/);
+  await expect(change).toContainText(/Månadslönen efter skatt ökar med .* kr\. Utgifterna minskar med 2\s000 kr i månaden i snitt/);
+  await expect(change.getByRole("row", { name: /^Utgifter/ })).toContainText(/−2\s000−20\s%/);
+  await expect(change.getByRole("row", { name: /^Brutto/ })).toContainText(/40\s800.*41\s616.*\+816.*\+2\s%/);
   await expect(page.getByRole("region", { name: "Tio år framåt" }).getByRole("row", { name: /^2028/ })).toContainText(/−20\s%/);
 
   // Räkningar som inte är rullade vidare får inte se ut som en besparing.
   await page.getByRole("navigation", { name: "Välj period" }).getByRole("link", { name: "Visa 2029" }).click();
-  await expect(page.getByText("Jämförelsen haltar: 2029 har inkomster i 12 och utgifter i 0 av 12 månader.")).toBeVisible();
+  await expect(page.getByText("Allt är inte ifyllt: 2029 har inkomster i 12 och utgifter i 0 av 12 månader.")).toBeVisible();
 
   // En önskad lön höjs vidare i samma takt, och den verkliga är orörd.
   await page.goto("/budget?ar=2027&manad=1&vy=ar&plan=onskad");
@@ -98,4 +98,16 @@ test("löneökningen syns i årsvyn, mot utgifterna och i den önskade budgeten,
     await expect(rows.filter({ hasText: "Ronja" })).toContainText(/Höjs med 2\s% i juli/);
     await expect(rows.filter({ hasText: "Birk" })).toContainText(/Höjs med 3\s% i april/);
   }
+});
+
+test("månadslön jämförs med månadslön, även när året innan bara har en månad inlagd", async ({ browser }) => {
+  const { page } = await signUp(browser, "Mattis");
+  await salary(page, "40 000", "2", "Juli", "ar=2026&manad=12");
+  await page.goto("/budget?ar=2027&manad=1&vy=ar");
+  const change = page.getByRole("region", { name: "2027 jämfört med 2026" });
+  await expect(change.getByRole("row", { name: /^Brutto/ })).toContainText(/40\s000.*40\s800.*\+800.*\+2\s%/);
+  // Årslönen står för sig, och en enda månad kallas aldrig årslön.
+  await expect(change.getByRole("row", { name: /^Årslön brutto/ })).toContainText(/1 mån inlagd.*484\s800/);
+  await expect(change.getByRole("row", { name: /^Utgifter/ })).toContainText("–––");
+  await expect(change).toContainText("2026 har inkomster i 1 och utgifter i 0 av 12 månader");
 });

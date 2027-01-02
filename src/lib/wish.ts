@@ -72,7 +72,7 @@ function look(list: WishChange[], i: number, real: number | undefined, { loan = 
   return { amount, hidden, set };
 }
 
-export type WishRow = Period & { id: string; seriesId: string; amount: number; paid: boolean; loanId: string | null; interest: number | null; balance: number | null; extra: number; raise?: Raise | null };
+export type WishRow = Period & { id: string; seriesId: string; amount: number; paid: boolean; loanId: string | null; interest: number | null; balance: number | null; extra: number; raise?: Raise | null; gross?: number | null };
 
 /**
  * En posts alla månader med ändringarna inräknade. `rows` är de verkliga, i datumordning.
@@ -81,7 +81,7 @@ export type WishRow = Period & { id: string; seriesId: string; amount: number; p
 export function wishRows<T extends WishRow>(rows: T[], list: WishChange[], loan: LoanHistory | null = null, grow?: Grow): T[] {
   if (!rows.length) return [];
   const at = new Map(rows.map((r) => [toIndex(r), r]));
-  const near = (i: number): T => at.get(i) ?? { ...(rows.findLast((r) => toIndex(r) < i) ?? rows[0]), ...fromIndex(i), id: `${rows[0].seriesId}:${i}`, paid: false, raise: null };
+  const near = (i: number): T => at.get(i) ?? { ...(rows.findLast((r) => toIndex(r) < i) ?? rows[0]), ...fromIndex(i), id: `${rows[0].seriesId}:${i}`, paid: false, raise: null, gross: null };
   const loanRows = loan ? rows.filter((r) => r.loanId && r.loanId === rows.at(-1)!.loanId) : [];
   const loanStart = loanRows.length ? toIndex(loanRows[0]) : Infinity;
 
@@ -97,7 +97,7 @@ export function wishRows<T extends WishRow>(rows: T[], list: WishChange[], loan:
     if (hidden || amount === null || amount === undefined) continue;
     const row = near(i);
     // Det man själv har skrivit är ingen höjning, men den årliga höjningen fortsätter efteråt.
-    result.push({ ...row, amount, ...(set !== undefined && { raise: set < i && row.raise?.planned ? row.raise : null }) });
+    result.push({ ...row, amount, ...(set !== undefined && { gross: null, raise: set < i && row.raise?.planned ? row.raise : null }) });
   }
   if (!loan || !loanRows.length) return result;
 

@@ -14,6 +14,7 @@ import { WishMonth } from "@/components/budget/wish-month";
 import { YearChange } from "@/components/budget/year-change";
 import { YearTable } from "@/components/budget/year-table";
 import { NotShared, PageHeader, Tabs } from "@/components/shell/page";
+import { isNet } from "@/lib/raise";
 import { type MonthSummary, salaryRows, toRows } from "@/lib/budget";
 import { toWishRows } from "@/lib/wish";
 import { formatKr } from "@/lib/money";
@@ -89,11 +90,12 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
 
   if (before) {
     const december = before.months[11];
+    const salaries = (y: typeof before) => (wish ? toRows(y.months, "INCOME").filter(isNet) : salaryRows(y.people));
     const rollable = readOnly || wish ? [] : await getRollable(me.id, years.at(-1)!);
     return (
       <>
         {header}
-        <YearChange year={period.year} months={months} before={before.months} />
+        <YearChange year={period.year} now={{ months, salaries: salaries({ months, people }) }} before={{ months: before.months, salaries: salaries(before) }} />
         <YearTable year={period.year} now={now} readOnly={readOnly} extra={extra} rollable={rollable} wish={real ? { state, real: real.months.map(short) } : undefined}
           incomes={real ? toWishRows(months, real.months, "INCOME") : [...salaryRows(people), ...toRows(months, "INCOME")]} expenses={real ? toWishRows(months, real.months, "EXPENSE") : toRows(months, "EXPENSE")}
           canCopy={!wish && december.expenses.length + december.incomes.length > 0}

@@ -20,6 +20,8 @@ export type Item = {
   balance: number | null;
   /** Bara för nettolönen, månaden då lönen ändras */
   raise?: Raise | null;
+  /** Bara för nettolönen: lönen före skatt. Tom när man själv har önskat en nettolön. */
+  gross?: number | null;
   /** Vems posten är, när flera budgetar visas ihop */
   who?: string;
   /** Gemensam utgift. Då är amount den egna delen och full hela summan. */
@@ -146,14 +148,21 @@ export function toRows(months: MonthSummary[], kind: Item["kind"]): SeriesRow[] 
 export function salaryRows(people: { id: string; who: string; months: MonthSummary[] }[]): SeriesRow[] {
   return people.flatMap(({ id, who, months }) => toRows(months.map((m) => ({
     ...m,
-    incomes: m.net > 0 ? [{ id: `${netId(id)}:${toIndex(m)}`, seriesId: netId(id), year: m.year, month: m.month, amount: m.net, raise: m.raise, kind: "INCOME" as const, name: "Nettolön", category: INCOME_CATEGORY, dueDay: null, paid: false, loanId: null, interest: null, balance: null, who: people.length > 1 ? who : undefined }] : [],
+    incomes: m.net > 0 ? [{ id: `${netId(id)}:${toIndex(m)}`, seriesId: netId(id), year: m.year, month: m.month, amount: m.net, gross: m.gross, raise: m.raise, kind: "INCOME" as const, name: "Nettolön", category: INCOME_CATEGORY, dueDay: null, paid: false, loanId: null, interest: null, balance: null, who: people.length > 1 ? who : undefined }] : [],
   })), "INCOME").map((r) => ({ ...r, foreign: true })));
 }
 
-/** Årets summor med lönen för sig, och hur många månader som är ifyllda. */
-export function yearTotals(months: MonthSummary[]) {
-  const add = (f: (m: MonthSummary) => number) => months.reduce((n, m) => n + f(m), 0);
-  const income = add((m) => m.income), spent = add((m) => m.spent);
-  const salary = add((m) => m.net + sum(m.incomes.filter(isNet)));
-  return { salary, other: income - salary, income, spent, left: income - spent, monthsIn: months.filter((m) => m.income).length, monthsOut: months.filter((m) => m.spent).length };
+/** En persons lön ett år: månadslönen som den är i årets sista månad med lön, och vad hela året ger. Bruttot är null när det inte går att veta, som för en önskad nettolön. */
+export function salaryOfYear(row: SeriesRow | undefined) {
+  const paid = row?.cells.filter((c) => c !== null) ?? [];
+  const last = paid.at(-1);
+  if (!last) return null;
+  return { net: last.amount, gross: last.gross ?? null, months: paid.length, yearNet: sum(paid), yearGross: paid.every((c) => c.gross) ? paid.reduce((n, c) => n + c.gross!, 0) : null };
+}
+
+/** Snittet per månad, räknat på de månader som är ifyllda. Ett halvfärdigt år går annars inte att jämföra med ett helt. */
+export function monthlyAverage(months: MonthSummary[]) {
+  const filled = months.filter((m) => m.income || m.spent).length;
+  const mean = (f: (m: MonthSummary) => number) => (filled ? months.reduce((n, m) => n + f(m), 0) / filled : 0);
+  return { filled, income: mean((m) => m.income), spent: mean((m) => m.spent), left: mean((m) => m.left), monthsIn: months.filter((m) => m.income).length, monthsOut: months.filter((m) => m.spent).length };
 }

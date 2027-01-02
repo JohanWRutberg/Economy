@@ -13,7 +13,7 @@ import { type BudgetView, getHousehold } from "./friends";
 
 const salariesUntil = (userId: string, year: number) => db.salary.findMany({ where: { userId, year: { lte: year } }, omit: { id: true, userId: true } });
 const itemsWhere = { omit: { createdAt: true }, orderBy: { createdAt: "asc" } } as const;
-type Row = Omit<BudgetItem, "createdAt"> & { raise?: Raise | null };
+type Row = Omit<BudgetItem, "createdAt"> & { raise?: Raise | null; gross?: number | null };
 
 /** Ändringarna i någons önskade budget, per post. */
 export const loadWish = async (userId: string) =>
@@ -69,7 +69,7 @@ async function ownYear(userId: string, year: number, ids: Wished, kind?: "INCOME
   const first = Math.min(year, ...list.flatMap((c) => (c.type === "set" ? c.year : [])));
   const months = Array.from({ length: year - first + 1 }, (_, i) => summarizeYear(first + i, salaries, [])).flat();
   const grow: Grow = (from, to) => months.reduce((k, m, i) => (toIndex(m) > from && toIndex(m) <= to && m.raise?.planned && months[i - 1]?.net ? (k * m.net) / months[i - 1].net : k), 1);
-  const net: Row[] = months.filter((m) => m.net > 0).map((m) => ({ ...blank(userId, seriesId), id: `${seriesId}:${toIndex(m)}`, raise: m.raise, year: m.year, month: m.month, amount: m.net, kind: "INCOME", name: "Nettolön", category: INCOME_CATEGORY, dueDay: null }));
+  const net: Row[] = months.filter((m) => m.net > 0).map((m) => ({ ...blank(userId, seriesId), id: `${seriesId}:${toIndex(m)}`, raise: m.raise, gross: m.gross, year: m.year, month: m.month, amount: m.net, kind: "INCOME", name: "Nettolön", category: INCOME_CATEGORY, dueDay: null }));
   return { salaries: [], rows: [...wishRows(net, list, null, grow).filter((r) => r.year === year), ...rows] };
 }
 
