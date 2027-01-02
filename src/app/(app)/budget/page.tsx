@@ -95,7 +95,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
     return (
       <>
         {header}
-        <YearChange year={period.year} now={{ months, salaries: salaries({ months, people }) }} before={{ months: before.months, salaries: salaries(before) }} />
+        <YearChange key={JSON.stringify([period.year, extra])} year={period.year} now={{ months, salaries: salaries({ months, people }) }} before={{ months: before.months, salaries: salaries(before) }} />
         <YearTable year={period.year} now={now} readOnly={readOnly} extra={extra} rollable={rollable} wish={real ? { state, real: real.months.map(short) } : undefined}
           incomes={real ? toWishRows(months, real.months, "INCOME") : [...salaryRows(people), ...toRows(months, "INCOME")]} expenses={real ? toWishRows(months, real.months, "EXPENSE") : toRows(months, "EXPENSE")}
           canCopy={!wish && december.expenses.length + december.incomes.length > 0}

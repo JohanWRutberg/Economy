@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { signUp } from "./helpers";
 
 const table = (page: Page, year: number) => page.getByRole("region", { name: `Budget ${year}` });
+const unfold = (page: Page) => page.getByRole("button", { name: "Visa årslön, utgifter och snitt" }).click();
 const kr = (n: number) => n.toLocaleString("sv-SE").replace(/\s/g, "\\s");
 
 async function salary(page: Page, gross: string, raise: string, month: string, from = "ar=2027&manad=1") {
@@ -56,12 +57,15 @@ test("löneökningen syns i årsvyn, mot utgifterna och i den önskade budgeten,
   await page.getByRole("navigation", { name: "Välj period" }).getByRole("link", { name: "Visa 2028" }).click();
   const change = page.getByRole("region", { name: "2028 jämfört med 2027" });
   await expect(change).toContainText(/Månadslönen efter skatt ökar med .* kr\. Utgifterna minskar med 2\s000 kr i månaden i snitt/);
+  await unfold(page);
   await expect(change.getByRole("row", { name: /^Utgifter/ })).toContainText(/−2\s000−20\s%/);
   await expect(change.getByRole("row", { name: /^Brutto/ })).toContainText(/40\s800.*41\s616.*\+816.*\+2\s%/);
   await expect(page.getByRole("region", { name: "Tio år framåt" }).getByRole("row", { name: /^2028/ })).toContainText(/−20\s%/);
 
   // Räkningar som inte är rullade vidare får inte se ut som en besparing.
   await page.getByRole("navigation", { name: "Välj period" }).getByRole("link", { name: "Visa 2029" }).click();
+  await expect(page.getByRole("heading", { name: "2029 jämfört med 2028" })).toBeVisible();
+  await unfold(page); // ihopfälld igen när man byter år
   await expect(page.getByText("Allt är inte ifyllt: 2029 har inkomster i 12 och utgifter i 0 av 12 månader.")).toBeVisible();
 
   // En önskad lön höjs vidare i samma takt, och den verkliga är orörd.
@@ -106,8 +110,15 @@ test("månadslön jämförs med månadslön, även när året innan bara har en 
   await page.goto("/budget?ar=2027&manad=1&vy=ar");
   const change = page.getByRole("region", { name: "2027 jämfört med 2026" });
   await expect(change.getByRole("row", { name: /^Brutto/ })).toContainText(/40\s000.*40\s800.*\+800.*\+2\s%/);
+  // Ihopfälld från början: månadslönen netto och brutto syns, resten inte.
+  await expect(change.getByRole("row", { name: /^Netto/ })).toBeVisible();
+  for (const hidden of [/^Årslön netto/, /^Årslön brutto/, /^Alla inkomster/, /^Utgifter/, /^Kvar att leva på/]) await expect(change.getByRole("row", { name: hidden })).toHaveCount(0);
+  await expect(change.getByText("Allt är inte ifyllt")).toBeHidden();
+  await unfold(page);
   // Årslönen står för sig, och en enda månad kallas aldrig årslön.
   await expect(change.getByRole("row", { name: /^Årslön brutto/ })).toContainText(/1 mån inlagd.*484\s800/);
   await expect(change.getByRole("row", { name: /^Utgifter/ })).toContainText("–––");
   await expect(change).toContainText("2026 har inkomster i 1 och utgifter i 0 av 12 månader");
+  await change.getByRole("button", { name: "Visa mindre" }).click();
+  await expect(change.getByRole("row", { name: /^Årslön/ })).toHaveCount(0);
 });
