@@ -1,38 +1,54 @@
 "use client";
-import { ChevronsRight } from "lucide-react";
+import { ChevronsRight, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import type { MonthSummary, SeriesRow } from "@/lib/budget";
 import { categoryColor } from "@/lib/categories";
 import { cn } from "@/lib/cn";
-import { formatNumber, parseKr } from "@/lib/money";
+import { formatWhole, parseKr } from "@/lib/money";
 import { MONTHS, MONTHS_SHORT, type Period, periodHref } from "@/lib/period";
+import type { WishState } from "@/server/budget";
 import { copyDecember, setCell } from "@/server/budget-actions";
+import { changeWish } from "@/server/wish-actions";
 import { Button } from "../ui/button";
 import { useAction } from "../use-action";
 import { RollOne } from "./roll-forward";
+import { WishDialog, type WishTarget } from "./wish";
 
 type YearMonth = Pick<MonthSummary, "month" | "net" | "income" | "spent" | "left">;
-type Props = { year: number; now: Period; months: YearMonth[]; incomes: SeriesRow[]; expenses: SeriesRow[]; readOnly: boolean; canCopy: boolean; /** Serierna som går att rulla vidare */ rollable: string[]; extra?: Record<string, string | undefined> };
+type Props = { year: number; now: Period; months: YearMonth[]; incomes: SeriesRow[]; expenses: SeriesRow[]; readOnly: boolean; canCopy: boolean; /** Serierna som går att rulla vidare */ rollable: string[]; /** När det är den önskade budgeten som visas: dess ändringar, och de verkliga månaderna */ wish?: { state: WishState; real: YearMonth[] }; extra?: Record<string, string | undefined> };
 
 const first = "sticky left-0 z-10 min-w-40 max-w-46 bg-surface pr-2 pl-4 text-left font-medium";
 const cell = "num h-10 min-w-[4.6rem] px-2 text-right";
 
 const move = (from: HTMLElement, row: number, col: number) => from.closest("table")?.querySelector<HTMLInputElement>(`[data-cell="${row}-${col}"]`)?.focus();
 
-export function YearTable({ year, now, months, incomes, expenses, readOnly, canCopy, rollable, extra }: Props) {
+export function YearTable({ year, now, months, incomes, expenses, readOnly, canCopy, rollable, wish, extra }: Props) {
   const [pending, run] = useAction();
   const [rolling, setRolling] = useState<SeriesRow | null>(null);
+  const [target, setTarget] = useState<WishTarget | null>(null);
   const total = (k: keyof Omit<YearMonth, "month">) => months.reduce((n, m) => n + m[k], 0);
   const isNow = (m: number) => year === now.year && m === now.month;
 
   const totals = (label: string, k: keyof Omit<YearMonth, "month">, strong = false) => (
     <tr className={cn(strong ? "font-semibold" : "text-muted")}>
       <th scope="row" className={cn(first, strong && "font-semibold")}>{label}</th>
-      {months.map((m) => <td key={m.month} className={cn(cell, isNow(m.month) && "bg-brand/8", k === "left" && (m.left < 0 ? "text-neg" : "text-pos"))}>{formatNumber(m[k])}</td>)}
-      <td className={cn(cell, "pr-4 font-semibold text-ink", k === "left" && (total(k) < 0 ? "text-neg" : "text-pos"))}>{formatNumber(total(k))}</td>
+      {months.map((m) => <td key={m.month} className={cn(cell, isNow(m.month) && "bg-brand/8", k === "left" && (m.left < 0 ? "text-neg" : "text-pos"))}>{formatWhole(m[k])}</td>)}
+      <td className={cn(cell, "pr-4 font-semibold text-ink", k === "left" && (total(k) < 0 ? "text-neg" : "text-pos"))}>{formatWhole(total(k))}</td>
     </tr>
   );
+  const compared = wish && months.map((m, i) => m.left - wish.real[i].left);
+  const signed = (ore: number) => `${formatWhole(ore) !== "0" && ore > 0 ? "+" : ""}${formatWhole(ore)}`;
+  const against = (label: string, values: number[], text: (ore: number) => string, color: (ore: number) => string) => {
+    const all = values.reduce((n, v) => n + v, 0);
+    return (
+      <tr className="text-muted">
+        <th scope="row" className={first}>{label}</th>
+        {values.map((v, i) => <td key={i} className={cn(cell, isNow(i + 1) && "bg-brand/8", color(v))}>{text(v)}</td>)}
+        <td className={cn(cell, "pr-4 font-semibold", color(all))}>{text(all)}</td>
+      </tr>
+    );
+  };
   const heading = (text: string) => <tr><th scope="colgroup" colSpan={14} className="h-12 px-4 pt-3 text-left font-display text-lg"><span className="sticky left-4">{text}</span></th></tr>;
 
   const rows = (list: SeriesRow[], offset: number) => list.map((r, ri) => (
@@ -41,31 +57,43 @@ export function YearTable({ year, now, months, incomes, expenses, readOnly, canC
         <span className="flex items-center gap-2">
           {r.kind === "EXPENSE" && <span className="size-2 shrink-0 rounded-full" style={{ background: categoryColor(r.category) }} />}
           <span className="min-w-0" title={r.who ? `${r.name}, ${r.who}` : r.name}><span className="block truncate">{r.name}</span>{r.who && <span className="block truncate text-xs text-muted">{r.who}</span>}</span>
-          {!readOnly && !r.loan && !r.foreign && rollable.includes(r.seriesId) && <button type="button" onClick={() => setRolling(r)} aria-label={`Rulla på ${r.name}`} title="Rulla på i upp till tio år" className="ml-auto grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"><ChevronsRight className="size-4" /></button>}
+          {wish && !readOnly && !r.foreign && <button type="button" onClick={() => setTarget({ row: r, period: { year, month: isNow(now.month) ? now.month : 1 }, scope: "forward" })} aria-label={`Ändra ${r.name} framåt`} title="Ändra eller ta bort från en viss månad" className="ml-auto grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"><Pencil className="size-4" /></button>}
+          {!wish && !readOnly && !r.loan && !r.foreign && rollable.includes(r.seriesId) && <button type="button" onClick={() => setRolling(r)} aria-label={`Rulla på ${r.name}`} title="Rulla på i upp till tio år" className="ml-auto grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-line hover:text-ink"><ChevronsRight className="size-4" /></button>}
         </span>
       </th>
-      {r.cells.map((c, i) => (
+      {r.cells.map((c, i) => {
+        const was = r.real?.[i] ?? null;
+        const changed = r.real !== undefined && (c?.amount ?? null) !== (was?.amount ?? null);
+        const shown = c ? formatWhole(c.amount) : "";
+        const hint = changed ? (was ? `Verklig budget: ${formatWhole(was.amount)}` : "Finns inte i den verkliga budgeten") : undefined;
+        return (
         <td key={i} className={cn("h-10 min-w-[4.6rem] p-0", isNow(i + 1) && "bg-brand/8")}>
-          {readOnly || r.foreign || c?.shared || (r.loan && !c) ? <span className="num block px-2 text-right" title={c?.shared && `Din del av ${formatNumber(c.shared.full)}. Ändra i månadsvyn.`}>{c ? formatNumber(c.amount) : ""}</span> : (
-            <input key={c?.amount ?? "tom"} defaultValue={c ? formatNumber(c.amount) : ""} data-cell={`${offset + ri}-${i}`} inputMode="decimal" autoComplete="off" aria-label={`${r.name}, ${MONTHS[i]}`}
-              className={cn("num h-10 w-full rounded-md border-0 bg-transparent px-2 text-right hover:bg-line/60 focus:bg-surface focus:outline-2 focus:-outline-offset-2 focus:outline-brand", c?.paid && "text-muted")}
+          {readOnly || r.foreign || c?.shared || was?.shared || (r.loan && !c && !was) ? <span className={cn("num block px-2 text-right", changed && "font-semibold text-accent")} title={hint ?? (c?.shared && `Din del av ${formatWhole(c.shared.full)}. Ändra ${wish ? "med pennan" : "i månadsvyn"}.`)}>{c ? shown : changed && was ? <s className="font-normal text-muted">{formatWhole(was.amount)}</s> : ""}</span> : (
+            <input key={c?.amount ?? "tom"} defaultValue={shown} title={hint} placeholder={changed && was ? formatWhole(was.amount) : undefined} data-cell={`${offset + ri}-${i}`} inputMode="decimal" autoComplete="off" aria-label={`${r.name}, ${MONTHS[i]}`}
+              className={cn("num h-10 w-full rounded-md border-0 bg-transparent px-2 text-right hover:bg-line/60 focus:bg-surface focus:outline-2 focus:-outline-offset-2 focus:outline-brand", !wish && c?.paid && "text-muted", changed && "font-semibold text-accent placeholder:font-normal placeholder:text-muted placeholder:line-through")}
               onFocus={(e) => e.target.select()}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); e.currentTarget.blur(); move(e.currentTarget, offset + ri + 1, i); }
                 if (e.key === "ArrowUp") { e.preventDefault(); e.currentTarget.blur(); move(e.currentTarget, offset + ri - 1, i); }
-                if (e.key === "Escape") { e.currentTarget.value = c ? formatNumber(c.amount) : ""; e.currentTarget.blur(); }
+                if (e.key === "Escape") { e.currentTarget.value = shown; e.currentTarget.blur(); }
               }}
               onBlur={(e) => {
                 const input = e.currentTarget;
                 const text = input.value.trim();
-                if ((text === "" ? null : parseKr(text)) === (c?.amount ?? null) && (text === "" || parseKr(text) !== null)) return;
-                const reset = () => { input.value = c ? formatNumber(c.amount) : ""; };
-                run(() => setCell({ seriesId: r.seriesId, year, month: i + 1, amount: text }), { onError: reset });
+                const reset = () => { input.value = shown; };
+                // Rutan visar hela kronor men beloppet kan ha ören, så en orörd ruta får aldrig sparas.
+                if (text === shown || (text !== "" && parseKr(text) === c?.amount)) return reset();
+                const at = { seriesId: r.seriesId, year, month: i + 1 };
+                if (!wish) return run(() => setCell({ ...at, amount: text }), { onError: reset });
+                // Skriver man tillbaka det verkliga beloppet följer rutan den verkliga budgeten igen, med ören och allt.
+                const back = was && parseKr(text) !== null && formatWhole(parseKr(text)!) === formatWhole(was.amount);
+                run(() => changeWish(back ? { ...at, type: "resetMonth" } : { ...at, type: "set", forward: false, amount: text }), { onError: reset });
               }} />
           )}
         </td>
-      ))}
-      <td className={cn(cell, "pr-4 font-semibold")}>{formatNumber(r.total)}</td>
+        );
+      })}
+      <td className={cn(cell, "pr-4 font-semibold")}>{formatWhole(r.total)}</td>
     </tr>
   ));
 
@@ -92,8 +120,10 @@ export function YearTable({ year, now, months, incomes, expenses, readOnly, canC
           </thead>
           <tbody>
             {totals("Kvar att leva på", "left", true)}
+            {wish && against("Verklig budget", wish.real.map((m) => m.left), formatWhole, () => "")}
+            {compared && against("Skillnad", compared, signed, (v) => (formatWhole(v) === "0" ? "" : v < 0 ? "text-neg" : "text-pos"))}
             {heading("Inkomster")}
-            {totals("Nettolön", "net")}
+            {!wish && totals("Nettolön", "net")}
             {rows(incomes, 0)}
             {totals("Summa inkomster", "income", true)}
             {heading("Utgifter")}
@@ -103,7 +133,9 @@ export function YearTable({ year, now, months, incomes, expenses, readOnly, canC
         </table>
       </div>
       <RollOne row={rolling} onClose={() => setRolling(null)} />
-      {!readOnly && <p className="text-sm text-muted">Pilarna bredvid namnet rullar räkningen vidare, i upp till tio år. Klicka på ett belopp för att ändra det. Töm rutan för att ta bort posten den månaden. Ändrar du ett lån räknas månaderna efter om. Delade utgifter visar din del och ändras i månadsvyn. Piltangenterna flyttar upp och ner.</p>}
+      {wish && <WishDialog target={target} state={wish.state} onClose={() => setTarget(null)} />}
+      {wish && !readOnly && <p className="text-sm text-muted">Klicka på ett belopp för att ändra det, eller töm rutan för att ta bort posten den månaden. Pennan bredvid namnet ändrar eller tar bort posten från en viss månad och framåt. Det du har ändrat är markerat, och håller du pekaren över ser du det verkliga beloppet. Skriv tillbaka det så följer rutan den verkliga budgeten igen.</p>}
+      {!wish && !readOnly && <p className="text-sm text-muted">Pilarna bredvid namnet rullar räkningen vidare, i upp till tio år. Klicka på ett belopp för att ändra det. Töm rutan för att ta bort posten den månaden. Ändrar du ett lån räknas månaderna efter om. Delade utgifter visar din del och ändras i månadsvyn. Piltangenterna flyttar upp och ner.</p>}
     </div>
   );
 }

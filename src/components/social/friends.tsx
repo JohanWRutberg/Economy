@@ -54,7 +54,7 @@ export function FriendCard({ friend: f }: { friend: Friend }) {
       <div className="mt-5 grid gap-5 sm:grid-cols-2">
         <div>
           <h3 className="mb-1 text-base">Du delar</h3>
-          <Switch label="Budget och statistik" hint="Lön, inkomster, utgifter och lån" checked={f.given.budget} disabled={pending} onChange={(v) => toggle("budget", v)} />
+          <Switch label="Budget och statistik" hint="Lön, inkomster, utgifter och lån, även i din önskade budget" checked={f.given.budget} disabled={pending} onChange={(v) => toggle("budget", v)} />
           <Switch label="Lån" hint={f.given.budget ? "Ingår när du delar budgeten" : "Bara lånen, inte lön eller andra utgifter"} checked={f.given.loans} disabled={pending || f.given.budget} onChange={(v) => toggle("loans", v)} />
           <Switch label="Kalender" checked={f.given.calendar} disabled={pending} onChange={(v) => toggle("calendar", v)} />
         </div>

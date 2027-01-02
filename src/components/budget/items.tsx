@@ -8,6 +8,7 @@ import { formatKr, formatNumber, parseKr } from "@/lib/money";
 import { clampDay, MONTHS, type Period } from "@/lib/period";
 import { yearsAhead } from "@/lib/repeat";
 import { type Sort, sortItems, SORTS } from "@/lib/sort";
+import { addWish } from "@/server/wish-actions";
 import { copyPreviousMonth, createItem, deleteItem, setPaid, updateItem } from "@/server/budget-actions";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -36,7 +37,8 @@ function DaySelect({ value, onChange, label }: { value: string; onChange: (v: st
   );
 }
 
-export function AddItem({ kind, period, partners = [] }: { kind: Kind; period: Period; partners?: Partner[] }) {
+/** wish: lägger till posten i den önskade budgeten i stället */
+export function AddItem({ kind, period, partners = [], wish = false }: { kind: Kind; period: Period; partners?: Partner[]; wish?: boolean }) {
   const income = kind === "INCOME";
   const [pending, run] = useAction();
   const [open, setOpen] = useState(false);
@@ -52,7 +54,8 @@ export function AddItem({ kind, period, partners = [] }: { kind: Kind; period: P
   return (
     <form ref={nameInput} noValidate aria-label={income ? "Ny inkomst" : "Ny utgift"} className="grid w-full gap-4 rounded-2xl bg-sunken p-4" onSubmit={(e) => {
       e.preventDefault();
-      run(() => createItem({ ...f, ...shareInput(share), kind, ...period, dueDay: f.dueDay ? Number(f.dueDay) : null }), {
+      const item = { ...f, kind, ...period, dueDay: f.dueDay ? Number(f.dueDay) : null };
+      run(() => (wish ? addWish(item) : createItem({ ...item, ...shareInput(share) })), {
         done: `${f.name.trim()} är tillagd.`,
         onError: (r) => setErrors(r.fields ?? {}),
         onOk: () => { setErrors({}); setF({ ...empty, repeat: f.repeat, untilYear: f.untilYear }); setChosen(false); setShare(noShare); nameInput.current?.querySelector("input")?.focus(); },
@@ -116,7 +119,18 @@ function EditItem({ item, partners, onDone }: { item: Item; partners: Partner[];
   );
 }
 
-export function ItemList({ items, readOnly, partners = [] }: { items: Item[]; readOnly: boolean; partners?: Partner[] }) {
+export function SortSelect({ value, onChange }: { value: Sort; onChange: (v: Sort) => void }) {
+  return (
+    <label className="mb-1 flex w-fit items-center gap-1.5 text-sm text-muted">Sortera
+      <select value={value} onChange={(e) => onChange(e.target.value as Sort)} className="min-h-11 cursor-pointer rounded-lg bg-transparent font-semibold text-ink">
+        {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** showPaid: om det syns vilka räkningar som är betalda. Det hör bara till den verkliga budgeten. */
+export function ItemList({ items, readOnly, partners = [], showPaid = true }: { items: Item[]; readOnly: boolean; partners?: Partner[]; showPaid?: boolean }) {
   const [editing, setEditing] = useState<Item | null>(null);
   const [pending, run] = useAction();
   const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
@@ -125,17 +139,12 @@ export function ItemList({ items, readOnly, partners = [] }: { items: Item[]; re
   const sorted = sortItems(items, sortable ? sort : "day");
   return (
     <>
-      {sortable && (
-        <label className="mb-1 flex w-fit items-center gap-1.5 text-sm text-muted">Sortera
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="min-h-11 cursor-pointer rounded-lg bg-transparent font-semibold text-ink">
-            {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
-        </label>
-      )}
+      {sortable && <SortSelect value={sort} onChange={setSort} />}
+      {showPaid && items[0]?.kind === "EXPENSE" && <p className="text-xs font-semibold text-muted">Betald</p>}
       <ul className="divide-y">
         {sorted.map((item) => {
           const expense = item.kind === "EXPENSE";
-          const paid = optimistic[item.id] ?? item.paid;
+          const paid = showPaid && (optimistic[item.id] ?? item.paid);
           const received = item.shared?.mine === false;
           const body = (
             <>
@@ -153,7 +162,7 @@ export function ItemList({ items, readOnly, partners = [] }: { items: Item[]; re
           );
           return (
             <li key={item.id} className="flex items-center gap-1">
-              {expense && (readOnly || received ? (
+              {expense && showPaid && (readOnly || received ? (
                 <span className={cn("grid shrink-0 place-items-center text-pos", readOnly ? "size-9" : "size-11")} aria-label={paid ? "Betald" : "Inte betald"} role="img">{paid && <Check className="size-5" />}</span>
               ) : (
                 <button type="button" role="checkbox" aria-checked={paid} aria-label={`${item.name} är betald`} title={paid ? "Betald" : "Markera som betald"} disabled={pending}

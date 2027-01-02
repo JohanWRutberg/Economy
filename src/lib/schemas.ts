@@ -45,6 +45,17 @@ const sharing = {
 
 export const createItem = z.object({ ...itemFields, ...sharing, kind: z.enum(["INCOME", "EXPENSE"]), year, month, repeat: z.enum(["ONCE", "MONTH", "YEAR"]), untilYear: year });
 export const updateItem = z.object({ ...itemFields, ...sharing, id, scope });
+const cell = { seriesId: id, year, month };
+/** Ändringar i den önskade budgeten. Tomt belopp = tom ruta, eller att posten försvinner när det gäller framåt. */
+export const changeWish = z.discriminatedUnion("type", [
+  z.object({ ...cell, type: z.literal("set"), forward: z.boolean(), amount: z.union([z.literal("").transform(() => null), amount]) }),
+  z.object({ ...cell, type: z.literal("end") }),
+  z.object({ ...cell, type: z.literal("resetMonth") }),
+  z.object({ type: z.literal("keep"), seriesId: id }),
+  z.object({ type: z.literal("reset"), seriesId: id.nullable() }),
+]);
+export const addWish = z.object({ ...itemFields, kind: z.enum(["INCOME", "EXPENSE"]), year, month, repeat: z.enum(["ONCE", "MONTH", "YEAR"]), untilYear: year });
+export const stepWish = z.object({ redo: z.boolean() });
 export const shareItem = z.object({ ...sharing, id });
 export const deleteItem = z.object({ id, scope });
 export const setPaid = z.object({ id, paid: z.boolean() });

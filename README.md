@@ -69,6 +69,7 @@ Knappen visas först när båda variablerna är ifyllda.
 - **Ändringar på ett lån** gäller från sin månad. `Loan` har villkoren från start, `LoanChange` de som tar över senare och `BudgetItem.extra` det som betalas utöver planen. Räknas lånet om från en tidigare månad ligger senare ändringar kvar. Bolån och övriga lån summeras var för sig (`groupLoans`). Budgeten slutar 2045, men lånesidan räknar ända till sista betalningen.
 - **Gemensamma utgifter** lagras en gång, hos den som lade in dem, med hela summan. Delarna räknas ut när budgeten visas (`src/lib/split.ts`) och bara så länge båda delar budget med varandra.
 - **Den som får se någons budget eller lån** ser bara ägarens del av det som delas med en tredje person, aldrig hela summan eller vem det är. Annars går det att räkna ut den tredjes inkomst.
+- **Önskad budget** är en sandlåda ovanpå den verkliga. Varje ändring är en rad i `WishChange`, och raderna spelas upp i ordning när budgeten visas (`src/lib/wish.ts`). Det som inte är ändrat följer den verkliga budgeten, ångra och gör om flyttar bara en markering, och ändrade lån räknas om i farten. Åtgärderna i `src/server/wish-actions.ts` skriver aldrig i den verkliga budgeten. Den som får se någons budget ser också den önskade.
 - **Belopp** lagras i öre som heltal.
 
 ## Var saker finns

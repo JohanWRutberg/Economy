@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
-import { MAX_YEAR, MIN_YEAR, MONTHS, MONTHS_SHORT, type Period, periodHref } from "@/lib/period";
+import { label, MAX_YEAR, MIN_YEAR, MONTHS, MONTHS_SHORT, type Period, periodHref, stepYear } from "@/lib/period";
 
 type Props = {
   base: string;
@@ -28,12 +28,17 @@ export function PeriodNav({ base, period, now, months = true, years = [], extra 
     ? MONTHS_SHORT.map((text, i) => ({ text, label: `${MONTHS[i]} ${period.year}`, to: { year: period.year, month: i + 1 }, active: period.month === i + 1, current: now.year === period.year && now.month === i + 1 }))
     : years.map((year) => ({ text: String(year), label: `Visa ${year}`, to: { ...period, year }, active: period.year === year, current: now.year === year }));
   const isNow = period.year === now.year && (!months || period.month === now.month);
+  const arrow = (by: 1 | -1) => {
+    const to = months ? stepYear(period, by) : { ...period, year: period.year + by };
+    const text = months ? `Gå till ${label(to).toLowerCase()}` : by === 1 ? "Nästa år" : "Föregående år";
+    return <Link className={step} aria-label={text} title={text} aria-disabled={to.year < MIN_YEAR || to.year > MAX_YEAR} href={periodHref(base, to, extra)}>{by === 1 ? <ChevronRight /> : <ChevronLeft />}</Link>;
+  };
   return (
     <nav aria-label="Välj period" className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div className="flex items-center">
-        <Link className={step} aria-label="Föregående år" aria-disabled={period.year <= MIN_YEAR} href={periodHref(base, { ...period, year: period.year - 1 }, extra)}><ChevronLeft /></Link>
+        {arrow(-1)}
         <span className="num min-w-14 text-center font-display text-xl font-semibold">{period.year}</span>
-        <Link className={step} aria-label="Nästa år" aria-disabled={period.year >= MAX_YEAR} href={periodHref(base, { ...period, year: period.year + 1 }, extra)}><ChevronRight /></Link>
+        {arrow(1)}
       </div>
       {steps.length > 0 && (
         <ul ref={strip} className="relative order-last flex w-full gap-1 overflow-x-auto rounded-full border bg-surface p-1 [scrollbar-width:none] lg:order-none lg:w-auto lg:flex-1">

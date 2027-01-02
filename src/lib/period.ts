@@ -8,6 +8,8 @@ export const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "Maj", "Jun", "Jul", "A
 export const toIndex = (p: Period) => p.year * 12 + p.month - 1;
 export const fromIndex = (i: number): Period => ({ year: Math.floor(i / 12), month: (i % 12) + 1 });
 export const shift = (p: Period, months: number) => fromIndex(toIndex(p) + months);
+/** Pilarna bredvid året. De byter år, men går bara en månad när de passerar ett nyår: januari → december och december → januari. */
+export const stepYear = (p: Period, by: 1 | -1) => shift(p, p.month === (by === 1 ? 12 : 1) ? by : by * 12);
 export const isSame = (a: Period, b: Period) => a.year === b.year && a.month === b.month;
 export const label = (p: Period) => `${MONTHS[p.month - 1]} ${p.year}`;
 export const daysIn = (p: Period) => new Date(Date.UTC(p.year, p.month, 0)).getUTCDate();

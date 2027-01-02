@@ -4,13 +4,13 @@ import { type BudgetView, getFriends } from "@/server/friends";
 import { Tabs } from "../shell/page";
 
 /** Växlar mellan mitt, en väns och båda ihop. Syns bara när någon delar sin budget, eller sina lån, med mig. */
-export async function WhoseBudget({ meId, view, base, period, vy, what = "budget" }: { meId: string; view: BudgetView; base: string; period: Partial<Period>; vy?: string; what?: "budget" | "loans" }) {
+export async function WhoseBudget({ meId, view, base, period, vy, plan, what = "budget" }: { meId: string; view: BudgetView; base: string; period: Partial<Period>; vy?: string; plan?: string; what?: "budget" | "loans" }) {
   const sharing = (await getFriends(meId)).friends.filter((f) => f.received[what]);
   if (!sharing.length) return null;
   const loans = what === "loans";
   const short = shortNames(sharing);
   const other = view.people.at(-1)!;
-  const to = (extra: BudgetView["extra"]) => periodHref(base, period, { ...extra, vy });
+  const to = (extra: BudgetView["extra"]) => periodHref(base, period, { ...extra, vy, plan });
   return (
     <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
       <Tabs label={loans ? "Vems lån" : "Vems budget"} items={[

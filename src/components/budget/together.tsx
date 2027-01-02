@@ -4,6 +4,7 @@ import { formatKr, formatNumber, formatRounded } from "@/lib/money";
 import { owedTo } from "@/lib/split";
 import { ItemList } from "./items";
 import { BudgetNote } from "./note";
+import { WishNote } from "./wish-month";
 
 type Person = { id: string; who: string; month: MonthSummary };
 
@@ -11,7 +12,7 @@ type Person = { id: string; who: string; month: MonthSummary };
 const Income = ({ month: m }: { month: MonthSummary }) => <>{formatRounded(m.income)}{m.gross > 0 && <span className="block text-sm font-normal text-muted">{formatNumber(m.gross)} brutto</span>}</>;
 
 /** En månad för två: helheten först, sedan vem som står för vad. */
-export function TogetherMonth({ month: m, people }: { month: MonthSummary; people: Person[] }) {
+export function TogetherMonth({ month: m, people, real }: { month: MonthSummary; people: Person[]; /** Den verkliga månaden, när det är den önskade budgeten som visas */ real?: MonthSummary }) {
   const salaries = people.filter((p) => p.month.net > 0);
   const unpaid = m.spent - m.paid;
   const [a, b] = people;
@@ -22,7 +23,7 @@ export function TogetherMonth({ month: m, people }: { month: MonthSummary; peopl
   const num = "num py-3 pl-3 text-right whitespace-nowrap sm:pl-6";
   return (
     <>
-      <BudgetNote month={m} />
+      {real ? <WishNote month={m} real={real} /> : <BudgetNote month={m} />}
       <section aria-labelledby="vem" className="card mt-5">
         <h2 id="vem" className="text-2xl">Vem står för vad</h2>
         <table className="mt-2 w-full text-left">
@@ -49,8 +50,8 @@ export function TogetherMonth({ month: m, people }: { month: MonthSummary; peopl
         </section>
         <section aria-labelledby="ut" className="card min-w-0">
           <div className="flex items-baseline justify-between gap-3"><h2 id="ut" className="text-2xl">Utgifter</h2><p className="num text-lg font-semibold">{formatKr(m.spent)}</p></div>
-          {m.expenses.length > 0 && <p className="mt-1 text-muted">{unpaid ? <>Kvar att betala: <span className="num font-semibold text-ink">{formatKr(unpaid)}</span></> : "Allt är betalt den här månaden."}</p>}
-          <div className="mt-4">{m.expenses.length ? <ItemList items={m.expenses} readOnly /> : <p className="text-muted">Inga utgifter den här månaden.</p>}</div>
+          {!real && m.expenses.length > 0 && <p className="mt-1 text-muted">{unpaid ? <>Kvar att betala: <span className="num font-semibold text-ink">{formatKr(unpaid)}</span></> : "Allt är betalt den här månaden."}</p>}
+          <div className="mt-4">{m.expenses.length ? <ItemList items={m.expenses} readOnly showPaid={!real} /> : <p className="text-muted">Inga utgifter den här månaden.</p>}</div>
         </section>
       </div>
     </>

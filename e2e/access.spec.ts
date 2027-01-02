@@ -16,6 +16,7 @@ async function everything(id: string) {
     rows('SELECT * FROM "Loan" WHERE "userId" = $1 ORDER BY "id"'),
     rows('SELECT c.* FROM "LoanChange" c JOIN "Loan" l ON l."id" = c."loanId" WHERE l."userId" = $1 ORDER BY c."year", c."month"'),
     rows('SELECT * FROM "Event" WHERE "userId" = $1 ORDER BY "id"'),
+    rows('SELECT * FROM "WishChange" WHERE "userId" = $1 ORDER BY "id"'),
     rows('SELECT * FROM "Share" WHERE "ownerId" = $1 ORDER BY "viewerId"'),
   ]));
 }
@@ -79,6 +80,15 @@ test("ingen kommer åt någon annans uppgifter genom att förfalska anropen", as
     await expect.poll(() => calls.length).toBeGreaterThan(sent);
   }
   await page.waitForLoadState("networkidle");
+  // Samma sak i den önskade budgeten.
+  const year = page.url();
+  await page.getByRole("link", { name: "Önskad budget" }).click();
+  for (const name of ["Min räkning", "Mitt lån"]) {
+    await page.getByRole("button", { name: `Ändra ${name} framåt` }).click();
+    await d.getByText("Försvinner", { exact: true }).click();
+    await submit("Spara i önskad budget");
+  }
+  await page.goto(year);
   await page.getByRole("button", { name: "Rulla på Min räkning" }).click();
   await d.getByLabel("Hur ofta").selectOption("YEAR");
   await submit("Rulla på till");
@@ -91,8 +101,8 @@ test("ingen kommer åt någon annans uppgifter genom att förfalska anropen", as
   // Samma anrop igen, men med Agnes id:n. En gång som Birger och en gång utan inloggning.
   const swap = (body: string) => [[boLoan.id, annaLoan.id], [boLoan.seriesId, annaLoan.seriesId], [boLoan.loanId, annaLoan.loanId], [boItem.id, annaItem.id], [boItem.seriesId, annaItem.seriesId]].reduce((s, [mine, hers]) => s.replaceAll(mine, hers), body);
   const forged = calls.map((r) => ({ url: r.url(), action: r.headers()["next-action"], tree: r.headers()["next-router-state-tree"], own: r.postData() ?? "" })).filter((c) => swap(c.own) !== c.own);
-  // Hämta, betala extra, ränta, villkor, betald, ändra, cell, hämta och rulla på räkning och ta bort är olika åtgärder.
-  expect(new Set(forged.map((c) => c.action)).size).toBeGreaterThanOrEqual(10);
+  // Hämta, betala extra, ränta, villkor, betald, ändra, cell, hämta och rulla på räkning, önska och ta bort är olika åtgärder.
+  expect(new Set(forged.map((c) => c.action)).size).toBeGreaterThanOrEqual(11);
   const stranger = await visitor(browser);
   for (const client of [page, stranger])
     for (const c of forged) {

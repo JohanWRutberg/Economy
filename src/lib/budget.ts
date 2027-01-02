@@ -107,7 +107,13 @@ export function mergeYears(people: { who: string; months: MonthSummary[] }[]): M
   });
 }
 
-export type SeriesRow = { who?: string; seriesId: string; kind: Item["kind"]; name: string; category: string; loan: boolean; /** Inlagd av någon annan */ foreign: boolean; cells: (Item | null)[]; total: number };
+export type SeriesRow = { who?: string; seriesId: string; kind: Item["kind"]; name: string; category: string; loan: boolean; /** Inlagd av någon annan */ foreign: boolean; cells: (Item | null)[]; total: number; /** Bara i den önskade budgeten: cellerna i den verkliga */ real?: (Item | null)[] };
+
+/** Nettolönen först, sedan efter kategori och namn. */
+export function sortRows(rows: SeriesRow[]) {
+  const order = (r: SeriesRow) => (r.seriesId.startsWith("lon-") ? -2 : EXPENSE_CATEGORIES.findIndex((c) => c.id === r.category));
+  return rows.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name, "sv"));
+}
 
 /** En rad per återkommande post, en cell per månad. Som i ett kalkylark. */
 export function toRows(months: MonthSummary[], kind: Item["kind"]): SeriesRow[] {
@@ -122,6 +128,5 @@ export function toRows(months: MonthSummary[], kind: Item["kind"]): SeriesRow[] 
       row.total += item.amount;
       rows.set(item.seriesId, row);
     }
-  const order = (r: SeriesRow) => EXPENSE_CATEGORIES.findIndex((c) => c.id === r.category);
-  return [...rows.values()].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name, "sv"));
+  return sortRows([...rows.values()]);
 }

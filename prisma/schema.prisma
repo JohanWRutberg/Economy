@@ -51,6 +51,7 @@ model User {
   sentMessages     Message[]    @relation("sender")
   receivedMessages Message[]    @relation("recipient")
   sharedItems      BudgetItem[] @relation("sharedItems")
+  wishChanges      WishChange[]
 }
 
 model Session {
@@ -169,6 +170,19 @@ model BudgetItem {
   @@index([sharedWithId, year])
   @@index([userId, year, month])
   @@index([loanId])
+}
+
+/// En ändring i den önskade budgeten, som är en sandlåda ovanpå den verkliga. Spelas upp i id-ordning när budgeten visas.
+model WishChange {
+  id     Int     @id @default(autoincrement())
+  userId String
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// WishChange i src/lib/wish.ts
+  change Json
+  /// Ångrad, men går att göra om tills nästa ändring görs
+  undone Boolean @default(false)
+
+  @@index([userId, id])
 }
 
 /// Så delas en gemensam utgift

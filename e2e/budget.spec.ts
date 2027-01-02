@@ -47,13 +47,20 @@ test("lön, utgifter, årsvy och statistik hänger ihop", async ({ browser }) =>
 
   await page.getByRole("link", { name: "År", exact: true }).click();
   const table = page.getByRole("region", { name: "Budget 2027" });
-  await expect(table.getByLabel("Hyra, Mars")).toHaveValue(/^8\s614,50$/);
+  await expect(table.getByLabel("Hyra, Mars")).toHaveValue(/^8\s615$/); // årsvyn visar hela kronor
+  // Att bara gå in i och ut ur rutan får inte avrunda det sparade beloppet.
+  await table.getByLabel("Hyra, Mars").focus();
+  await table.getByLabel("Hyra, Mars").press("Enter");
   await expect(table.getByLabel("Hyra, December")).toHaveValue(/^9\s000$/);
   await table.getByLabel("Hyra, Maj").fill("");
   await table.getByLabel("Hyra, Maj").press("Enter");
   await table.getByLabel("Hyra, Juni").fill("7500");
   await table.getByLabel("Hyra, Juni").press("Enter");
-  await expect(table.getByRole("row", { name: /Hyra/ })).toContainText("79 114,50"); // 8 614,50 + 9 000×7 + 7 500
+  await expect(table.getByRole("row", { name: /Hyra/ })).toContainText(/79\s115/); // 79 114,50 = 8 614,50 + 9 000×7 + 7 500
+
+  await expect(table).not.toContainText(",");
+  await page.goto("/budget?ar=2027&manad=3");
+  await expect(page.getByRole("button", { name: /Ändra Hyra, 8\s614,50 kr/ })).toBeVisible();
 
   await page.getByRole("link", { name: "Kalender" }).first().click();
   await page.goto("/kalender?ar=2027&manad=4");
@@ -120,4 +127,17 @@ test("utgifterna går att sortera, och valet finns kvar", async ({ browser }) =>
   await page.reload();
   await expect(rows).toHaveText([/^Bil/, /^Hyra/, /^Övrigt/]);
   await expect(sort).toHaveValue("name");
+});
+
+test("pilarna går en månad över nyår och annars ett år", async ({ browser }) => {
+  const { page } = await signUp(browser, "Nils");
+  const nav = page.getByRole("navigation", { name: "Välj period" });
+  const go = async (to: string, heading: string) => { await nav.getByRole("link", { name: `Gå till ${to}` }).click(); await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible(); };
+  await page.goto("/budget?ar=2027&manad=1");
+  await go("december 2026", "December 2026");
+  await go("januari 2027", "Januari 2027");
+  await page.goto("/budget?ar=2027&manad=12");
+  await go("januari 2028", "Januari 2028");
+  await page.goto("/budget?ar=2027&manad=6");
+  await go("juni 2026", "Juni 2026");
 });

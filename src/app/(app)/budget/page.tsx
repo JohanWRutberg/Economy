@@ -9,31 +9,37 @@ import { RollAll } from "@/components/budget/roll-forward";
 import { SalaryCard } from "@/components/budget/salary-card";
 import { TogetherMonth } from "@/components/budget/together";
 import { WhoseBudget } from "@/components/budget/whose";
+import { WishBar } from "@/components/budget/wish";
+import { WishMonth } from "@/components/budget/wish-month";
 import { YearTable } from "@/components/budget/year-table";
 import { NotShared, PageHeader, Tabs } from "@/components/shell/page";
-import { toRows } from "@/lib/budget";
+import { type MonthSummary, toRows } from "@/lib/budget";
+import { toWishRows } from "@/lib/wish";
 import { formatKr } from "@/lib/money";
 import { MONTHS, periodFrom, periodHref, shift, today } from "@/lib/period";
 import { yearsAhead } from "@/lib/repeat";
 import { listMunicipalities, taxYearFor } from "@/lib/tax";
-import { getPartners, getRollable, getViewYear } from "@/server/budget";
+import { getPartners, getRollable, getViewYear, getWishState } from "@/server/budget";
 import { type BudgetView, resolveBudget } from "@/server/friends";
 import { requireUser } from "@/server/session";
+
+/** Det årsvyn behöver av varje månad */
+const short = ({ month, net, income, spent, left }: MonthSummary) => ({ month, net, income, spent, left });
 
 export const metadata: Metadata = { title: "Budget" };
 
 /** Ett år per rad under årets tabell, så att man ser vart det är på väg. */
-async function Decade({ view, years, current }: { view: BudgetView; years: number[]; current: number }) {
-  const all = await Promise.all(years.map((y) => getViewYear(view, y)));
+async function Decade({ view, years, current, wish, extra }: { view: BudgetView; years: number[]; current: number; wish: boolean; extra: Record<string, string | undefined> }) {
+  const [all, real] = await Promise.all([Promise.all(years.map((y) => getViewYear(view, y, wish ? "wish" : "real"))), wish ? Promise.all(years.map((y) => getViewYear(view, y))) : undefined]);
   const last = years.at(-1)!;
   const taxYear = taxYearFor(last).year;
   return (
     <section aria-labelledby="tio" className="card mt-5 min-w-0">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div><h2 id="tio" className="text-2xl">Tio år framåt</h2><p className="mt-1 max-w-prose text-muted">En uppskattning utifrån det som är inlagt. Räkningar som slutar tidigare saknas i åren efter. {taxYear < last && `Skatten räknas med ${taxYear} års tabeller.`}</p></div>
-        {!view.readOnly && <RollAll />}
+        {!view.readOnly && !wish && <RollAll />}
       </div>
-      <DecadeTable years={all.map((y) => y.months)} current={current} extra={view.extra} />
+      <DecadeTable years={all.map((y) => y.months)} real={real?.map((y) => y.months)} current={current} extra={extra} />
     </section>
   );
 }
@@ -42,43 +48,60 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   const [me, params] = await Promise.all([requireUser(), searchParams]);
   const view = await resolveBudget(me, params);
   if (!view) return <NotShared />;
-  const { readOnly, extra } = view;
+  const { readOnly } = view;
+  const wish = params.plan === "onskad";
+  const plan = wish ? "onskad" : undefined;
+  const extra = { ...view.extra, plan };
   const now = today();
   const period = periodFrom(params, now);
   const yearView = params.vy === "ar";
   const vy = yearView ? "ar" : undefined;
   const years = yearsAhead(now.year);
-  const { months, people } = await getViewYear(view, period.year);
+  const [{ months, people }, real, state] = await Promise.all([
+    getViewYear(view, period.year, wish ? "wish" : "real"),
+    wish ? getViewYear(view, period.year, "mirror") : null,
+    // Knapparna finns bara i ens egen budget. En väns ändringar syns i beloppen.
+    wish && !readOnly ? getWishState(me.id) : { changed: [], added: [], ends: {}, canUndo: false, canRedo: false },
+  ]);
   const m = months[period.month - 1];
 
   const header = (
     <>
-      <WhoseBudget meId={me.id} view={view} base="/budget" period={period} vy={vy} />
+      <WhoseBudget meId={me.id} view={view} base="/budget" period={period} vy={vy} plan={plan} />
       <PageHeader title={yearView ? `Budget ${period.year}` : `${MONTHS[period.month - 1]} ${period.year}`}>
-        <Tabs label="Välj vy" items={[
-          { label: "Månad", active: !vy, href: periodHref("/budget", period, extra) },
-          { label: "År", active: yearView, href: periodHref("/budget", period, { ...extra, vy: "ar" }) },
-        ]} />
+        <div className="flex flex-wrap gap-3">
+          <Tabs label="Välj budget" items={[
+            { label: "Verklig budget", active: !wish, href: periodHref("/budget", period, { ...view.extra, vy }) },
+            { label: "Önskad budget", active: wish, href: periodHref("/budget", period, { ...view.extra, vy, plan: "onskad" }) },
+          ]} />
+          <Tabs label="Välj vy" items={[
+            { label: "Månad", active: !vy, href: periodHref("/budget", period, extra) },
+            { label: "År", active: yearView, href: periodHref("/budget", period, { ...extra, vy: "ar" }) },
+          ]} />
+        </div>
       </PageHeader>
       <div className="mb-5"><PeriodNav base="/budget" period={period} now={now} months={!yearView} years={years} extra={{ ...extra, vy }} /></div>
+      {wish && !readOnly && <WishBar state={state} />}
     </>
   );
 
   if (yearView) {
-    const previous = months.some((x) => x.expenses.length) ? null : (await getViewYear(view, period.year - 1)).months[11];
-    const rollable = readOnly ? [] : await getRollable(me.id, years.at(-1)!);
+    const previous = wish || months.some((x) => x.expenses.length) ? null : (await getViewYear(view, period.year - 1)).months[11];
+    const rollable = readOnly || wish ? [] : await getRollable(me.id, years.at(-1)!);
     return (
       <>
         {header}
-        <YearTable year={period.year} now={now} readOnly={readOnly} extra={extra} rollable={rollable} incomes={toRows(months, "INCOME")} expenses={toRows(months, "EXPENSE")}
+        <YearTable year={period.year} now={now} readOnly={readOnly} extra={extra} rollable={rollable} wish={real ? { state, real: real.months.map(short) } : undefined}
+          incomes={real ? toWishRows(months, real.months, "INCOME") : toRows(months, "INCOME")} expenses={real ? toWishRows(months, real.months, "EXPENSE") : toRows(months, "EXPENSE")}
           canCopy={Boolean(previous && previous.expenses.length + previous.incomes.length)}
-          months={months.map(({ month, net, income, spent, left }) => ({ month, net, income, spent, left }))} />
-        <Suspense fallback={<p role="status" className="card mt-5 text-muted">Räknar på tio år …</p>}><Decade view={view} years={years} current={period.year} /></Suspense>
+          months={months.map(short)} />
+        <Suspense fallback={<p role="status" className="card mt-5 text-muted">Räknar på tio år …</p>}><Decade view={view} years={years} current={period.year} wish={wish} extra={extra} /></Suspense>
       </>
     );
   }
 
-  if (view.kind === "together") return <>{header}<TogetherMonth month={m} people={people.map((p) => ({ id: p.id, who: p.who, month: p.months[period.month - 1] }))} /></>;
+  if (view.kind === "together") return <>{header}<TogetherMonth month={m} people={people.map((p) => ({ id: p.id, who: p.who, month: p.months[period.month - 1] }))} real={real?.months[period.month - 1]} /></>;
+  if (real) return <>{header}<WishMonth month={m} real={real.months[period.month - 1]} incomes={toWishRows(months, real.months, "INCOME")} expenses={toWishRows(months, real.months, "EXPENSE")} state={state} readOnly={readOnly} /></>;
 
   const partners = readOnly ? [] : await getPartners(me.id, period);
   const municipalities = readOnly ? [] : listMunicipalities(period.year).map((x): [string, string] => [x.code, x.name]);
