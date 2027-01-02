@@ -80,6 +80,11 @@ test("ingen kommer åt någon annans uppgifter genom att förfalska anropen", as
     await expect.poll(() => calls.length).toBeGreaterThan(sent);
   }
   await page.waitForLoadState("networkidle");
+  // Lägg in räkningen en månad där den saknas.
+  await page.getByRole("button", { name: "Min räkning (ändra)" }).click();
+  const empty = await d.getByLabel("Månad", { exact: true }).getByRole("option", { name: "(tom)" }).first().getAttribute("value");
+  await d.getByLabel("Månad", { exact: true }).selectOption(empty);
+  await submit("Lägg in");
   // Samma sak i den önskade budgeten.
   const year = page.url();
   await page.getByRole("link", { name: "Önskad budget" }).click();
@@ -104,8 +109,8 @@ test("ingen kommer åt någon annans uppgifter genom att förfalska anropen", as
   // Samma anrop igen, men med Agnes id:n. En gång som Birger och en gång utan inloggning.
   const swap = (body: string) => [[boLoan.id, annaLoan.id], [boLoan.seriesId, annaLoan.seriesId], [boLoan.loanId, annaLoan.loanId], [boItem.id, annaItem.id], [boItem.seriesId, annaItem.seriesId]].reduce((s, [mine, hers]) => s.replaceAll(mine, hers), body);
   const forged = calls.map((r) => ({ url: r.url(), action: r.headers()["next-action"], tree: r.headers()["next-router-state-tree"], own: r.postData() ?? "" })).filter((c) => swap(c.own) !== c.own);
-  // Hämta, betala extra, ränta, villkor, betald, ändra, cell, hämta och rulla på räkning, önska, ta bort, hämta och ta bort rad är olika åtgärder.
-  expect(new Set(forged.map((c) => c.action)).size).toBeGreaterThanOrEqual(13);
+  // Hämta, betala extra, ränta, villkor, betald, ändra, cell, hämta och rulla på räkning, fylla på, önska, ta bort, hämta och ta bort rad är olika åtgärder.
+  expect(new Set(forged.map((c) => c.action)).size).toBeGreaterThanOrEqual(14);
   const stranger = await visitor(browser);
   for (const client of [page, stranger])
     for (const c of forged) {

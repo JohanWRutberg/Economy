@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AddItem, CopyMonth, ItemList } from "@/components/budget/items";
 import { AddLoan } from "@/components/budget/loan";
+import { MissingItems } from "@/components/budget/fill-item";
 import { DecadeTable } from "@/components/budget/decade-table";
 import { BudgetNote } from "@/components/budget/note";
 import { PeriodNav } from "@/components/budget/period-nav";
@@ -21,7 +22,7 @@ import { formatKr } from "@/lib/money";
 import { MONTHS, periodFrom, periodHref, shift, today } from "@/lib/period";
 import { yearsAhead } from "@/lib/repeat";
 import { listMunicipalities, taxYearFor } from "@/lib/tax";
-import { getPartners, getRollable, getViewYear, getWishState } from "@/server/budget";
+import { getPartners, getRollable, getViewYear, getWishState, getYearPartners } from "@/server/budget";
 import { type BudgetView, resolveBudget } from "@/server/friends";
 import { requireUser } from "@/server/session";
 
@@ -91,12 +92,14 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   if (before) {
     const december = before.months[11];
     const salaries = (y: typeof before) => (wish ? toRows(y.months, "INCOME").filter(isNet) : salaryRows(y.people));
-    const rollable = readOnly || wish ? [] : await getRollable(me.id, years.at(-1)!);
+    const mine = !readOnly && !wish;
+    const [rollable, partners] = mine ? await Promise.all([getRollable(me.id, years.at(-1)!), getYearPartners(me.id, period.year)]) : [[], []];
+    const tools = mine ? { partners, salaries: months.map((x) => x.salaryRow), municipalities: listMunicipalities(period.year).map((x): [string, string] => [x.code, x.name]) } : undefined;
     return (
       <>
         {header}
         <YearChange key={JSON.stringify([period.year, extra])} year={period.year} now={{ months, salaries: salaries({ months, people }) }} before={{ months: before.months, salaries: salaries(before) }} />
-        <YearTable year={period.year} now={now} readOnly={readOnly} extra={extra} rollable={rollable} wish={real ? { state, real: real.months.map(short) } : undefined}
+        <YearTable tools={tools} year={period.year} now={now} readOnly={readOnly} extra={extra} rollable={rollable} wish={real ? { state, real: real.months.map(short) } : undefined}
           incomes={real ? toWishRows(months, real.months, "INCOME") : [...salaryRows(people), ...toRows(months, "INCOME")]} expenses={real ? toWishRows(months, real.months, "EXPENSE") : toRows(months, "EXPENSE")}
           canCopy={!wish && december.expenses.length + december.incomes.length > 0}
           months={months.map(short)} />
@@ -123,6 +126,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
           <div>
             <h3 className="mb-1 text-lg">Övriga inkomster</h3>
             {m.incomes.length ? <ItemList items={m.incomes} readOnly={readOnly} /> : <p className="text-muted">{readOnly ? "Inga övriga inkomster." : "Bidrag, extrajobb, någon som swishar sin del. Skriv det du får efter skatt."}</p>}
+            {!readOnly && <MissingItems rows={toRows(months, "INCOME")} period={{ year: period.year, month: period.month }} />}
             {!readOnly && <div className="mt-3"><AddItem kind="INCOME" period={period} /></div>}
           </div>
         </section>
@@ -132,6 +136,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
           <div className="mt-4">
             {m.expenses.length ? <ItemList items={m.expenses} readOnly={readOnly} partners={partners} /> : <p className="text-muted">{readOnly ? "Inga utgifter den här månaden." : "Lägg till hyra, lån, abonnemang och annat du betalar. Återkommande räkningar behöver du bara skriva in en gång."}</p>}
           </div>
+          {!readOnly && <MissingItems rows={toRows(months, "EXPENSE")} period={{ year: period.year, month: period.month }} />}
           {!readOnly && <div className="mt-4 flex flex-wrap gap-2"><AddItem kind="EXPENSE" period={period} partners={partners} /><AddLoan period={period} />{!m.expenses.length && <CopyMonth period={{ year: period.year, month: period.month }} from={lastMonth} />}</div>}
         </section>
       </div>

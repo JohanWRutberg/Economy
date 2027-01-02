@@ -12,6 +12,16 @@ export const shift = (p: Period, months: number) => fromIndex(toIndex(p) + month
 export const stepYear = (p: Period, by: 1 | -1) => shift(p, p.month === (by === 1 ? 12 : 1) ? by : by * 12);
 export const isSame = (a: Period, b: Period) => a.year === b.year && a.month === b.month;
 export const label = (p: Period) => `${MONTHS[p.month - 1]} ${p.year}`;
+/** Månadsnummer i ordning till text: [1, 2, 3, 6] → "januari–mars och juni" */
+export function monthSpans(months: number[]) {
+  const spans: [number, number][] = [];
+  for (const m of months) {
+    const last = spans.at(-1);
+    if (last && last[1] === m - 1) last[1] = m; else spans.push([m, m]);
+  }
+  const text = spans.map(([a, b]) => (a === b ? MONTHS[a - 1] : `${MONTHS[a - 1]}–${MONTHS[b - 1]}`).toLowerCase());
+  return text.length > 1 ? `${text.slice(0, -1).join(", ")} och ${text.at(-1)}` : text.join("");
+}
 export const daysIn = (p: Period) => new Date(Date.UTC(p.year, p.month, 0)).getUTCDate();
 /** Vald dag, eller månadens sista om månaden är kortare. */
 export const clampDay = (p: Period, day: number) => Math.min(day, daysIn(p));

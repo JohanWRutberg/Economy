@@ -139,6 +139,22 @@ export async function setCell(input: unknown) {
   });
 }
 
+/** Lägger in en egen rad från en månad där den saknas. Det som redan är ifyllt ändras inte. */
+export async function fillItem(input: unknown) {
+  return run(s.fillItem, input, async ({ seriesId, year, month, amount, untilYear }, user) => {
+    const rows = await db.budgetItem.findMany({ where: { userId: user.id, seriesId }, orderBy: inOrder });
+    if (!rows.length) throw new UserError("Raden finns inte längre. Ladda om sidan.");
+    if (rows.some((r) => r.loanId)) throw new UserError("Lån ändras i låneformuläret.");
+    const start = { year, month };
+    const template = rows.findLast((r) => toIndex(r) < toIndex(start)) ?? rows[0];
+    const { kind, name, category, dueDay } = template;
+    const until = { year: Math.min(untilYear ?? year, yearsAhead(year).at(-1)!), month: 12 };
+    const months = [{ ...start, amount }, ...(untilYear === null ? [] : rollOut([{ ...start, amount }], "MONTH", until))];
+    const { count } = await db.budgetItem.createMany({ data: months.map((m) => ({ ...m, userId: user.id, seriesId, kind, name, category, dueDay, ...sharingOf(template) })), skipDuplicates: true });
+    if (!count) throw new UserError("Månaden är redan ifylld. Ladda om sidan.");
+  });
+}
+
 const inOrder = [{ year: "asc" as const }, { month: "asc" as const }];
 
 /**

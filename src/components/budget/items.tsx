@@ -83,7 +83,7 @@ export function AddItem({ kind, period, partners = [], wish = false }: { kind: K
   );
 }
 
-function EditItem({ item, partners, onDone }: { item: Item; partners: Partner[]; onDone: () => void }) {
+export function EditItem({ item, partners, onDone }: { item: Item; partners: Partner[]; onDone: () => void }) {
   const income = item.kind === "INCOME";
   const [pending, run] = useAction();
   const [errors, setErrors] = useState<Record<string, string>>({});

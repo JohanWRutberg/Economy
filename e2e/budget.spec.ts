@@ -222,3 +222,105 @@ test("en hel rad tas bort från årsvyn, men först efter ett ja", async ({ brow
   await expect(page.getByRole("button", { name: "Ändra El framåt" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ta bort El" })).toHaveCount(0);
 });
+
+test("månadsvyn och årsvyn speglar varandra, och allt går att ändra i båda", async ({ browser }) => {
+  const { page } = await signUp(browser, "Greta");
+  const d = page.getByRole("dialog");
+  const month = (m: number) => page.goto(`/budget?ar=2027&manad=${m}`);
+  const year = (y = 2027) => page.goto(`/budget?ar=${y}&manad=1&vy=ar`);
+  const cell = (name: string, m: string) => page.getByLabel(`${name}, ${m}`);
+  const edit = async (name: string, m: string) => {
+    await page.getByRole("button", { name: `${name} (ändra)` }).click();
+    await d.getByLabel("Månad", { exact: true }).selectOption({ label: m });
+  };
+  const save = async (button: string) => { await d.getByRole("button", { name: button, exact: true }).click(); await expect(d).toBeHidden(); };
+
+  // Lön, inkomst och utgift läggs in från årsvyn, från den månad man väljer.
+  await year();
+  const add = page.getByRole("region", { name: "Lägg till i årets budget" });
+  await add.getByRole("button", { name: "Lägg in lön" }).click();
+  await d.getByLabel("Lönen från och med").selectOption({ label: "Mars 2027" });
+  await d.getByLabel("Bruttolön per månad").fill("40 000");
+  await d.getByLabel("Kommun").selectOption("0114");
+  await save("Spara lönen");
+  const net = page.getByRole("region", { name: "Budget 2027" }).getByRole("row", { name: /^Nettolön/ }).getByRole("cell");
+  await expect(net.nth(1)).toHaveText("");
+  await expect(net.nth(2)).toHaveText(/^3\d\s\d{3}$/);
+  await add.getByLabel("Lägg till från").selectOption({ label: "Januari" });
+  await add.getByRole("button", { name: "Lägg till utgift" }).click();
+  await add.getByLabel("Namn").fill("HSB-El");
+  await add.getByLabel("Belopp").fill("1 100");
+  await add.getByRole("button", { name: "Lägg till", exact: true }).click();
+  await expect(cell("HSB-El", "Januari")).toHaveValue(/^1\s100$/);
+  for (const m of ["Februari", "Mars"]) { await cell("HSB-El", m).fill("1100"); await cell("HSB-El", m).press("Enter"); }
+  await expect(page.getByRole("row", { name: /^HSB-El/ })).toContainText(/3\s300/);
+
+  // Raden saknar belopp i juli, men är inte borta. Den fylls på därifrån.
+  await month(7);
+  const missing = page.getByRole("list", { name: "Inte i juli" });
+  await expect(missing).toContainText("HSB-ElLigger i januari–mars");
+  await month(4);
+  await page.getByRole("button", { name: "Lägg in HSB-El" }).click();
+  await expect(d.getByLabel("Belopp")).toHaveValue(/^1\s100$/);
+  await d.getByLabel("Belopp").fill("tvåhundra");
+  await d.getByRole("button", { name: "Lägg in", exact: true }).click();
+  await expect(d.getByText("Skriv ett belopp")).toBeVisible();
+  await d.getByLabel("Belopp").fill("200");
+  await save("Lägg in");
+  await expect(page.getByRole("button", { name: "Ändra HSB-El, 200 kr" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Inte i april" })).toHaveCount(0);
+  await month(7);
+  await expect(page.getByRole("button", { name: "Ändra HSB-El, 200 kr" })).toBeVisible();
+  await year();
+  await expect(page.getByRole("row", { name: /^HSB-El/ })).toHaveCount(1);
+  await expect(cell("HSB-El", "Mars")).toHaveValue(/^1\s100$/);
+  await expect(cell("HSB-El", "December")).toHaveValue("200");
+
+  // Namn, dag, betald och belopp framåt från årsvyn syns i månadsvyn.
+  await edit("HSB-El", "Maj 2027");
+  await d.getByRole("switch", { name: "Betald i maj" }).click();
+  await expect(d.getByRole("switch", { name: "Betald i maj" })).toBeChecked();
+  await expect(d.getByRole("switch", { name: "Betald i maj" })).toBeEnabled();
+  await d.getByLabel("Namn").fill("Elräkning");
+  await d.getByLabel("Belopp").fill("250,50");
+  await d.getByLabel("Förfaller").selectOption("28");
+  await d.getByText("Maj och framåt").click();
+  await save("Spara");
+  await month(5);
+  await expect(page.getByRole("checkbox", { name: "Elräkning är betald" })).toBeChecked();
+  await expect(page.getByRole("button", { name: /Ändra Elräkning, 250,50 kr/ })).toContainText("28/5");
+  await month(4);
+  await expect(page.getByRole("button", { name: "Ändra HSB-El, 200 kr" })).toBeVisible();
+
+  // En månad som tagits bort i årsvyn kan läggas in igen där, utan att röra månaderna efter.
+  await year();
+  await edit("Elräkning", "Juni 2027");
+  await save("Ta bort i månaden");
+  await expect(cell("Elräkning", "Juni")).toHaveValue("");
+  await edit("Elräkning", "Juni 2027 (tom)");
+  await d.getByLabel("Belopp").fill("300");
+  await save("Lägg in");
+  await expect(cell("Elräkning", "Juni")).toHaveValue("300");
+  await expect(cell("Elräkning", "Juli")).toHaveValue("251");
+
+  // Lån och lön ändras också från årsvyn.
+  await add.getByRole("button", { name: "Lägg till lån" }).click();
+  await d.getByLabel("Namn").fill("Billån");
+  await d.getByLabel("Kvar att betala").fill("12 000");
+  await d.getByLabel("Årsränta i procent").fill("0");
+  await d.getByLabel("Månader kvar").fill("12");
+  await save("Lägg till lånet");
+  await edit("Billån", "Februari 2027");
+  await d.getByLabel("Betala extra i februari").fill("5 000");
+  await save("Räkna om");
+  await expect(cell("Billån", "Februari")).toHaveValue(/^6\s000$/);
+  await page.getByRole("button", { name: "Nettolön (ändra)" }).click();
+  await d.getByLabel("Lönen från och med").selectOption({ label: "Oktober 2027" });
+  await expect(d.getByLabel("Bruttolön per månad")).toHaveValue(/^40\s000$/);
+  await d.getByLabel("Bruttolön per månad").fill("50 000");
+  await save("Spara lönen");
+  await month(10);
+  await expect(page.getByText("50 000 kr", { exact: true })).toBeVisible();
+  await month(9);
+  await expect(page.getByText("40 000 kr", { exact: true })).toBeVisible();
+});

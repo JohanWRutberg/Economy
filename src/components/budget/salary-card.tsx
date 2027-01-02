@@ -63,7 +63,7 @@ export function SalaryCard({ period, salary, row, raise, municipalities, readOnl
   );
 }
 
-function SalaryForm({ period, row, municipalities, onDone }: { period: Period; row: SalaryRow | null; municipalities: MunicipalityOption[]; onDone: () => void }) {
+export function SalaryForm({ period, row, municipalities, onDone }: { period: Period; row: SalaryRow | null; municipalities: MunicipalityOption[]; onDone: () => void }) {
   const [pending, run] = useAction();
   const [gross, setGross] = useState(row?.gross ? formatNumber(row.gross * 100) : "");
   const [municipalityCode, setMunicipality] = useState(row?.municipalityCode ?? "");

@@ -62,6 +62,8 @@ export const series = z.object({ seriesId: id });
 export const deleteSeries = z.object({ seriesId: id, fromYear: year.nullable() });
 export const setPaid = z.object({ id, paid: z.boolean() });
 export const setCell = z.object({ seriesId: id, year, month, amount: z.union([z.literal("").transform(() => null), amount]) });
+/** Lägger in en rad där den saknas. untilYear null = bara den månaden. */
+export const fillItem = z.object({ seriesId: id, year, month, amount, untilYear: year.nullable() });
 export const rollForward = z.object({ series: z.array(z.object({ seriesId: id, repeat: z.enum(["MONTH", "YEAR"]) })).min(1, "Välj minst en räkning.").max(500), untilYear: year });
 export const repeatable = z.object({ seriesId: id.nullable() });
 export const period = z.object({ year, month });

@@ -3,7 +3,7 @@ import { type Item, mergeYears, monthlyAverage, raiseAt, salaryOfYear, salaryRow
 import { formatKr, parseKr, percentChange, signedWhole } from "@/lib/money";
 import { shortNames } from "@/lib/names";
 import { raiseText } from "@/lib/raise";
-import { daysIn, payDate, periodFrom, shift, today, weekNumber } from "@/lib/period";
+import { daysIn, monthSpans, payDate, periodFrom, shift, today, weekNumber } from "@/lib/period";
 
 const item = (o: Partial<Item>): Item => ({ id: "x", kind: "EXPENSE", seriesId: "s", year: 2027, month: 1, name: "Hyra", amount: 861_400, category: "boende", dueDay: null, paid: false, loanId: null, interest: null, balance: null, ...o });
 const salary = (o: Partial<SalaryRow>): SalaryRow => ({ year: 2027, month: 1, gross: 40_000, municipalityCode: "0180", parish: null, churchMember: false, senior: false, raise: 0, raiseMonth: 1, ...o });
@@ -125,6 +125,10 @@ describe("belopp och datum", () => {
     expect(parseKr("-5")).toBeNull();
     expect(parseKr("abc")).toBeNull();
     expect(formatKr(123_550).replace(/\s/g, " ")).toBe("1 235,50 kr");
+  });
+
+  it("skriver ut vilka månader en rad ligger i", () => {
+    expect([[1, 2, 3], [4], [1, 2, 6, 11, 12], []].map(monthSpans)).toEqual(["januari–mars", "april", "januari–februari, juni och november–december", ""]);
   });
 
   it("hanterar årsskiften, skottår och helger", () => {
