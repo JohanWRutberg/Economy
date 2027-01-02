@@ -14,7 +14,7 @@ export const STORE_IDS = STORES.map((s) => s.id) as [StoreId, ...StoreId[]];
 export const OTHER_STORE = "ANNAN";
 export const storeName = (id: string) => STORES.find((s) => s.id === id)?.name ?? "Annan butik";
 
-const FOOD = /(^|\s)(mat|matkonto|matkonton|matbudget|matpengar|matinköp|livsmedel|matvaror)(\s|$)/i;
+const FOOD = /(^|[^\p{L}])(mat(konton?|budget|pengar|inköp|varor|kostnad(er)?|handling|kassa)?|livsmedel)($|[^\p{L}])/iu;
 /** Budgetposten som är maten: den man har valt, annars den som heter något med mat. */
 export function findFood<T extends { seriesId: string; name: string; loanId: string | null }>(expenses: T[], chosen: string | null | undefined): T | null {
   return expenses.find((e) => (chosen ? e.seriesId === chosen : !e.loanId && FOOD.test(e.name))) ?? null;

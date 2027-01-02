@@ -8,7 +8,7 @@ import { Guilloche } from "../ui/guilloche";
 
 type Props = {
   period: Period;
-  budget: { name: string; amount: number; partner: string | null };
+  budget: { name: string; amount: number; owner: { name: string; username: string } | null; /** Andra som använder samma matbudget */ others: string[] };
   bought: number;
   status: ReturnType<typeof foodStatus>;
   /** Vad inköpslistan kostar, bara i den aktuella månaden */
@@ -30,7 +30,7 @@ export function FoodNote({ period, budget, bought, status: s, list }: Props) {
           <p className={cn("num mt-1 font-display text-5xl leading-none font-semibold tracking-tight sm:text-7xl", over && "text-note-warm")}>{formatRounded(Math.abs(s.left))}</p>
           <p className="mt-3 text-note-muted">
             {s.perDay !== null ? <>Det räcker till <span className="num font-semibold text-note-ink">{formatRounded(s.perDay)}</span> om dagen {running ? <>i {s.daysLeft} {s.daysLeft === 1 ? "dag" : "dagar"} till</> : "hela månaden"}.</>
-              : over ? `${budget.partner ? "Ni" : "Du"} har handlat för mer än det som var planerat.` : s.left === 0 ? "Hela matbudgeten är använd." : "Så mycket blev över."}
+              : over ? `${budget.others.length ? "Ni" : "Du"} har handlat för mer än det som var planerat.` : s.left === 0 ? "Hela matbudgeten är använd." : "Så mycket blev över."}
           </p>
           {running && <a href="#nytt-kop" className={buttonClass("note", "mt-5 lg:hidden")}>Lägg in ett köp</a>}
         </div>
@@ -46,8 +46,8 @@ export function FoodNote({ period, budget, bought, status: s, list }: Props) {
           <p className="mt-3 text-sm text-note-muted">{s.used} % av budgeten är använd{running && <>, och {s.elapsed} % av månaden har gått (strecket)</>}.</p>
           {list && <p className="mt-2 text-note-muted">Inköpslistan kostar omkring <span className="num font-semibold text-note-ink">{formatRounded(list.total)}</span>{list.missing > 0 && ` (${missingText(list.missing)})`}. {after < 0 ? <>Det är <span className="num font-semibold text-note-warm">{formatRounded(-after)}</span> mer än du har kvar.</> : <>Sedan är <span className="num font-semibold text-note-ink">{formatRounded(after)}</span> kvar.</>}</p>}
           <p className="mt-2 text-sm text-note-muted">
-            {budget.partner && `Delas med ${budget.partner}, så bådas köp räknas mot hela summan. `}
-            Budgeten är posten <Link href={periodHref("/budget", period)} className="font-semibold text-note-ink underline underline-offset-4">{budget.name}</Link> i din budget.
+            Budgeten är posten <Link href={periodHref("/budget", period, { van: budget.owner?.username })} className="font-semibold text-note-ink underline underline-offset-4">{budget.name}</Link> {budget.owner ? `hos ${budget.owner.name}` : "i din budget"}.
+            {budget.others.length > 0 && ` Köpen från dig och ${budget.others.join(" och ")} räknas av.`}
           </p>
         </div>
       </div>

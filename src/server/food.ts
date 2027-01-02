@@ -1,8 +1,10 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { findFood, STORE_IDS, type StoreId } from "@/lib/food";
+import { shortNames } from "@/lib/names";
 import { isoDate, type Period, shift, today } from "@/lib/period";
 import { getYear } from "./budget";
+import { getHousehold } from "./friends";
 
 /** Ett pris som inte har bekräftats på så här många dagar visas som gammalt. */
 const STALE_DAYS = 30;
@@ -18,23 +20,37 @@ export type FoodSettings = Awaited<ReturnType<typeof getFoodSettings>>;
 
 const firstDay = (p: Period) => new Date(`${isoDate(p, 1)}T00:00:00Z`);
 
-/** Månadens matbudget och köpen som räknas av mot den. Är posten gemensam räknas hela summan och bådas köp. */
-export async function getFoodMonth(userId: string, period: Period, settings: FoodSettings) {
+/**
+ * Vilken utgift som är någons matbudget. Den kan ligga hos en själv eller hos någon man delar budget med åt båda hållen.
+ * Den egna går först när inget är valt.
+ */
+async function findBudget(userId: string, period: Period, settings: FoodSettings) {
+  const household = await getHousehold(userId);
+  const names = shortNames(household);
   const expensesOf = async (id: string) => (await getYear(id, period.year, userId))[period.month - 1].expenses;
-  const expenses = await expensesOf(userId);
-  const item = findFood(expenses, settings.seriesId);
-  const shared = item?.shared;
-  // Partnerns köp hör bara hit om partnern har samma post som sin matbudget.
-  const partner = shared && findFood(await expensesOf(shared.partnerId), (await getFoodSettings(shared.partnerId)).seriesId)?.seriesId === item.seriesId ? shared : null;
+  const [mine, ...theirs] = await Promise.all([userId, ...household.map((p) => p.id)].map(expensesOf));
+  const people = household.map((p, i) => ({ id: p.id, name: names[i], username: p.username }));
+  // En utgift som delas med mig finns redan bland mina egna.
+  const own = new Set(mine.map((e) => e.seriesId));
+  const sources = [{ owner: null, expenses: mine }, ...people.map((owner, i) => ({ owner, expenses: theirs[i].filter((e) => !own.has(e.seriesId)) }))];
+  const found = sources.map(({ owner, expenses }) => ({ owner, item: findFood(expenses, settings.seriesId) })).find((x) => x.item);
+  return { people, sources, owner: found?.owner ?? null, item: found?.item ?? null };
+}
+
+/** Månadens matbudget och köpen som räknas av mot den, från alla i hushållet som använder samma matbudget. */
+export async function getFoodMonth(userId: string, period: Period, settings: FoodSettings) {
+  const { people, sources, owner, item } = await findBudget(userId, period, settings);
+  const same = await Promise.all(people.map(async (p) => item !== null && (await findBudget(p.id, period, await getFoodSettings(p.id))).item?.seriesId === item.seriesId));
+  const others = people.filter((_, i) => same[i]);
   const purchases = await db.purchase.findMany({
-    where: { userId: { in: [userId, ...(partner ? [partner.partnerId] : [])] }, date: { gte: firstDay(period), lt: firstDay(shift(period, 1)) } },
+    where: { userId: { in: [userId, ...others.map((p) => p.id)] }, date: { gte: firstDay(period), lt: firstDay(shift(period, 1)) } },
     orderBy: [{ date: "desc" }, { id: "desc" }],
   });
   return {
-    budget: item ? { seriesId: item.seriesId, name: item.name, amount: shared?.full ?? item.amount, partner: partner?.partner ?? null } : null,
+    budget: item ? { seriesId: item.seriesId, name: item.name, amount: item.shared?.full ?? item.amount, owner: owner && { name: owner.name, username: owner.username }, others: others.map((p) => p.name) } : null,
     /** Poster som går att välja som matbudget */
-    choices: expenses.filter((e) => !e.loanId).map((e) => ({ seriesId: e.seriesId, name: e.name })),
-    purchases: purchases.map((p) => ({ id: p.id, store: p.store, amount: p.amount, note: p.note, day: p.date.getUTCDate(), who: p.userId === userId ? null : partner!.partner })),
+    choices: sources.flatMap(({ owner, expenses }) => expenses.filter((e) => !e.loanId).map((e) => ({ seriesId: e.seriesId, name: owner ? `${e.name} (${owner.name})` : e.name }))),
+    purchases: purchases.map((p) => ({ id: p.id, store: p.store, amount: p.amount, note: p.note, day: p.date.getUTCDate(), who: others.find((o) => o.id === p.userId)?.name ?? null })),
   };
 }
 export type FoodMonth = Awaited<ReturnType<typeof getFoodMonth>>;

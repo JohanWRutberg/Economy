@@ -6,6 +6,7 @@ import { rollOut, yearsAhead } from "@/lib/repeat";
 import * as s from "@/lib/schemas";
 import { run, UserError } from "./action";
 import { getFoodSettings } from "./food";
+import { getHousehold } from "./friends";
 
 const MAX_LIST = 200;
 
@@ -44,8 +45,9 @@ export async function createFoodBudget(input: unknown) {
 
 export async function saveFoodSettings(input: unknown) {
   return run(s.foodSettings, input, async (data, user) => {
-    // Posten kan också vara inlagd av någon annan som delar den med mig.
-    if (data.seriesId && !(await db.budgetItem.findFirst({ where: { seriesId: data.seriesId, loanId: null, kind: "EXPENSE", OR: [{ userId: user.id }, { sharedWithId: user.id }] }, select: { id: true } }))) throw new UserError("Posten finns inte längre. Ladda om sidan.");
+    // Posten kan också ligga hos någon jag delar budget med.
+    const owners = [user.id, ...(await getHousehold(user.id)).map((p) => p.id)];
+    if (data.seriesId && !(await db.budgetItem.findFirst({ where: { seriesId: data.seriesId, loanId: null, kind: "EXPENSE", userId: { in: owners } }, select: { id: true } }))) throw new UserError("Posten finns inte längre. Ladda om sidan.");
     await db.foodSettings.upsert({ where: { userId: user.id }, create: { ...data, userId: user.id }, update: data });
   });
 }

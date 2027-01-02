@@ -31,7 +31,7 @@ export function BudgetForm({ period, choices, settings, bought }: { period: Peri
         <Button type="submit" disabled={pending} className="sm:mt-6.5">Spara matbudgeten</Button>
       </form>
       {choices.length > 0 && (
-        <SelectField label="Finns maten redan bland dina utgifter?" value="" disabled={pending} className="mt-5 max-w-sm" onChange={(e) => run(() => saveFoodSettings({ ...settings, seriesId: e.target.value }), { done: "Matbudgeten är vald." })}>
+        <SelectField label="Finns maten redan i en budget?" value="" disabled={pending} className="mt-5 max-w-sm" onChange={(e) => run(() => saveFoodSettings({ ...settings, seriesId: e.target.value }), { done: "Matbudgeten är vald." })}>
           <option value="" disabled>Välj utgiften</option>
           {choices.map((c) => <option key={c.seriesId} value={c.seriesId}>{c.name}</option>)}
         </SelectField>

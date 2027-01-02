@@ -123,6 +123,71 @@ test("gemensam matbudget: bådas köp räknas, och listan är privat", async ({ 
   await expect(bo.page.locator("main")).not.toContainText("Hemlig present");
 });
 
+test("partnerns matbudget: syns hos båda utan att delas, går att välja, och försvinner när delningen tar slut", async ({ browser }) => {
+  const [anna, bo] = await couple(browser);
+  const budget = `/budget?ar=${now.year}&manad=${now.month}`;
+  const expense = async (name: string, amount: string) => {
+    await anna.page.goto(budget);
+    await anna.page.getByRole("button", { name: "Lägg till utgift" }).click();
+    const form = anna.page.getByRole("form", { name: "Ny utgift" });
+    await form.getByLabel("Namn").fill(name);
+    await form.getByLabel("Belopp").fill(amount);
+    await form.getByRole("button", { name: "Lägg till" }).click();
+    await expect(anna.page.getByRole("button", { name: `Ändra ${name},` })).toBeVisible();
+  };
+  await expense("Hushållet", "8 000");
+
+  // Namnet avslöjar inte att det är mat, så Bertil väljer den själv.
+  await bo.page.goto("/matinkop");
+  await bo.page.getByLabel("Finns maten redan i en budget?").selectOption({ label: "Hushållet (Annika)" });
+  await expect(note(bo.page)).toContainText(/8\s000 kr/);
+
+  // Annikas köp räknas inte hos Bertil förrän hon använder samma matbudget.
+  await expense("Mat", "10 000");
+  await anna.page.goto("/matinkop");
+  await expect(note(anna.page)).toContainText(/10\s000 kr/);
+  await bo.page.goto("/matinkop");
+  await bo.page.getByRole("button", { name: "Mina butiker" }).click();
+  await bo.page.getByRole("dialog").getByLabel("Matbudgeten är utgiften").selectOption({ label: "Mat (Annika)" });
+  await bo.page.getByRole("dialog").getByRole("button", { name: "Spara" }).click();
+  await expect(bo.page.getByRole("dialog")).toBeHidden();
+  await expect(note(bo.page)).toContainText(/10\s000 kr.*Mat hos Annika. Köpen från dig och Annika räknas av/);
+  // Ett påbörjat köp finns kvar när sidan uppdateras av något annat.
+  const amount = bo.page.getByRole("form", { name: "Nytt köp" }).getByLabel("Belopp");
+  await amount.fill("77");
+  await add(bo.page, "Bröd");
+  await expect(store(bo.page, "ICA")).toContainText("Bröd");
+  await expect(amount).toHaveValue("77");
+  await buy(bo.page, "1 000", "ICA");
+  await expect(note(bo.page)).toContainText(/9\s000 kr/);
+  await anna.page.reload();
+  await expect(note(anna.page)).toContainText(/9\s000 kr/);
+  await expect(anna.page.getByRole("list", { name: "Köpen" })).toContainText("Bertil");
+
+  // Bertils egen budget påverkas inte.
+  await bo.page.goto(budget);
+  await expect(bo.page.getByText("Inga utgifter", { exact: false }).or(bo.page.getByText("Lägg till hyra, lån", { exact: false }))).toBeVisible();
+
+  await anna.page.goto("/vanner");
+  const toggle = anna.page.getByRole("switch", { name: "Budget och statistik" });
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toBeEnabled();
+  await bo.page.goto("/matinkop");
+  await expect(bo.page.getByRole("heading", { name: "Vad får maten kosta?" })).toBeVisible();
+  await expect(bo.page.locator("main")).not.toContainText("Annika");
+  await anna.page.goto("/matinkop");
+  await expect(note(anna.page)).toContainText(/Kvar att handla mat för.*10\s000 kr/);
+});
+
+test("partnerns matbudget hittas av sig själv när den heter Mat", async ({ browser }) => {
+  const [anna, bo] = await couple(browser);
+  await setBudget(anna.page, "10 000");
+  await bo.page.goto("/matinkop");
+  await expect(note(bo.page)).toContainText(/10\s000 kr/);
+  await expect(note(bo.page)).toContainText("hos Annika");
+});
+
 async function couple(browser: Browser) {
   const [anna, bo] = await Promise.all([signUp(browser, "Annika"), signUp(browser, "Bertil")]);
   await anna.page.goto("/vanner");

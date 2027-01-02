@@ -10,6 +10,9 @@ describe("matbudgeten", () => {
     expect(findFood(items, null)?.seriesId).toBe("b");
     expect(findFood(items, "c")?.seriesId).toBe("c");
     expect(findFood(items, "borttagen")).toBeNull();
+    const hit = (name: string) => findFood([{ seriesId: "x", name, loanId: null }], null) !== null;
+    for (const name of ["Mat", "Mat/hushåll", "Handla mat", "Matkostnader", "Matkonto"]) expect(hit(name), name).toBe(true);
+    for (const name of ["Mattor", "Automat", "Matematikbok", "Klimat"]) expect(hit(name), name).toBe(false);
   });
   it("delar det som är kvar på dagarna som är kvar, med i dag inräknad", () => {
     expect(foodStatus(620_00, 310_00, jan, { ...jan, day: 22 })).toEqual({ left: 310_00, daysLeft: 10, perDay: 31_00, used: 50, elapsed: 71 });
