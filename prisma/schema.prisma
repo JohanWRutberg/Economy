@@ -52,6 +52,10 @@ model User {
   receivedMessages Message[]    @relation("recipient")
   sharedItems      BudgetItem[] @relation("sharedItems")
   wishChanges      WishChange[]
+  foodSettings     FoodSettings?
+  purchases        Purchase[]
+  products         Product[]
+  listItems        ListItem[]
 }
 
 model Session {
@@ -241,6 +245,84 @@ model LoanChange {
   monthly Int
 
   @@id([loanId, year, month])
+}
+
+// ─── Matinköp ────────────────────────────────────────────────────────
+
+/// Butikerna är id:n ur STORES i src/lib/food.ts, så att fler kan läggas till utan att databasen ändras.
+model FoodSettings {
+  userId   String   @id
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Budgetposten som är matbudgeten. Tom = gissa utifrån namnet.
+  seriesId String?
+  favorite String
+  stores   String[]
+}
+
+/// Ett köp som räknas av mot matbudgeten.
+model Purchase {
+  id     String   @id @default(cuid(2))
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store  String
+  date   DateTime @db.Date
+  /// Belopp i öre
+  amount Int
+  note   String?
+
+  @@index([userId, date])
+}
+
+/// En vara som appen minns, med priset i varje butik.
+model Product {
+  id       String         @id @default(cuid(2))
+  userId   String
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name     String
+  prices   ProductPrice[]
+  listItem ListItem?
+
+  @@unique([userId, name])
+}
+
+model ProductPrice {
+  productId String
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  store     String
+  /// Pris per förpackning i öre
+  price     Int
+  /// Märket eller sorten i just den butiken, för liknande varor
+  label     String?
+  /// Förpackningens storlek i gram, milliliter eller antal
+  size      Int?
+  unit      SizeUnit?
+  member    Boolean   @default(false)
+  /// När priset skrevs in eller senast bekräftades
+  checkedAt DateTime  @default(now())
+
+  @@id([productId, store])
+}
+
+enum SizeUnit {
+  G
+  ML
+  ST
+}
+
+/// En rad på inköpslistan. En vara finns bara en gång på listan.
+model ListItem {
+  id        String   @id @default(cuid(2))
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String   @unique
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int      @default(1)
+  /// Butiken där varan ska köpas
+  store     String
+  checked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 // ─── Kalender ────────────────────────────────────────────────────────

@@ -65,7 +65,7 @@ export function MessageNotice({ userId, latest }: { userId: string; latest: Late
   }, [show, at, userId]);
   const close = () => { if (at) markTold(userId, at); };
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-3 bottom-24 z-50 sm:left-auto sm:w-96 md:right-6 md:bottom-6" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+    <div role="status" className="pointer-events-none fixed inset-x-3 bottom-24 z-50 sm:left-auto sm:w-96 md:right-6 lg:bottom-6" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
       {show && (
         <section aria-label="Nytt chattmeddelande" className="pointer-events-auto transition duration-200 starting:translate-y-6 starting:opacity-0 rounded-3xl border border-accent/50 bg-surface p-4 shadow-2xl">
           <div className="flex items-start gap-3">

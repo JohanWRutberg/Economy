@@ -31,6 +31,7 @@ export default function PrivacyPage() {
           <ul>
             <li><strong>Ditt konto:</strong> namn, användarnamn, e-postadress, lönedag och profilbild om du lägger till en. Lösenordet sparas bara i krypterad form som inte går att läsa.</li>
             <li><strong>Din ekonomi:</strong> det du själv skriver in om lön, kommun, kyrkoavgift, inkomster, utgifter och lån, och det du provar i din önskade budget.</li>
+            <li><strong>Dina matinköp:</strong> köp, inköpslista, priser och vilka butiker du har valt. Inget hämtas från butikerna, och inget skickas dit.</li>
             <li><strong>Kalender, vänner och chatt:</strong> dina händelser, vilka du är vän med, vad du delar och meddelandena ni skickar.</li>
             <li><strong>Inloggningar:</strong> IP-adress och typ av webbläsare, för att skydda kontot och stoppa upprepade inloggningsförsök.</li>
           </ul>
@@ -46,7 +47,7 @@ export default function PrivacyPage() {
 
         <Part title="Vem som kan se dem">
           <ul>
-            <li><strong>Dina vänner</strong> ser namn, användarnamn och profilbild. Budget, lån och kalender ser de bara om du själv väljer att dela dem, och du kan sluta dela när du vill. Delar du budgeten ingår den önskade budgeten och lånen, men du kan också dela bara lånen. Den du delar med kan se uppgifterna ihopräknade med sina egna. Delar du en utgift med någon syns den också i den personens budget.</li>
+            <li><strong>Dina vänner</strong> ser namn, användarnamn och profilbild. Budget, lån och kalender ser de bara om du själv väljer att dela dem, och du kan sluta dela när du vill. Delar du budgeten ingår den önskade budgeten och lånen, men du kan också dela bara lånen. Den du delar med kan se uppgifterna ihopräknade med sina egna. Delar du en utgift med någon syns den också i den personens budget. Är den gemensamma utgiften er matbudget ser ni varandras matköp, men inte varandras inköpslistor.</li>
             <li><strong>Den som sköter Economy</strong> kan se och ändra kontouppgifter och har teknisk åtkomst till databasen, men läser inte din ekonomi eller dina meddelanden utan att du bett om hjälp.</li>
             <li><strong>Våra leverantörer</strong> behandlar uppgifterna åt oss: Vercel kör sidan och Neon lagrar databasen, båda på servrar i Frankfurt. Google skickar våra mejl. Företagen är amerikanska, så uppgifter kan i vissa fall behandlas utanför EU.</li>
           </ul>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CATEGORY_IDS } from "./categories";
+import { OTHER_STORE, parseSize, STORE_IDS } from "./food";
 import { LOAN_KIND_IDS, MAX_LOAN_MONTHS, monthlyFor, monthlyInterest, schedule } from "./loan";
 import { parseKr } from "./money";
 import { MAX_YEAR, MIN_YEAR } from "./period";
@@ -149,3 +150,32 @@ export const saveLoan = z.object({ itemId: id.nullable(), year, month, values: l
 export const extraPayment = z.object({ itemId: id, amount: z.literal("").transform(() => 0).or(amount) });
 /** keep: vad som ska vara oförändrat när räntan ändras på ett lån med samma summa varje månad. */
 export const changeRate = z.object({ itemId: id, rate, keep: z.enum(["PAYMENT", "END"]) });
+
+const store = z.enum(STORE_IDS);
+const aboveZero = amount.refine((v) => v > 0, "Skriv ett belopp som är större än 0.");
+/** Tomt pris = varan har inget pris i butiken. confirmed: priset stämmer fortfarande och ska få dagens datum. */
+const priceFields = {
+  price: z.literal("").transform(() => null).or(aboveZero),
+  size: z.string().trim().transform((v, ctx) => {
+    if (!v) return null;
+    const size = parseSize(v);
+    if (!size) ctx.addIssue({ code: "custom", message: "Skriv storleken som 500 g, 1,5 l eller 6 st." });
+    return size;
+  }),
+};
+const product = z.string().trim().min(1, "Skriv vad du ska köpa.").max(60, "Namnet får ha högst 60 tecken.");
+const note = z.string().trim().max(60, "Anteckningen får ha högst 60 tecken.").transform((v) => v || null);
+
+export const foodBudget = z.object({ year, month, amount: aboveZero });
+export const foodSettings = z.object({ seriesId: id.nullable(), favorite: store, stores: z.array(store).max(STORE_IDS.length) })
+  .transform((v) => ({ ...v, stores: STORE_IDS.filter((s) => s === v.favorite || v.stores.includes(s)) }));
+export const purchase = z.object({ store: z.enum([...STORE_IDS, OTHER_STORE]), date: z.iso.date("Välj ett datum."), amount: aboveZero, note });
+export const addToList = z.object({ name: product, ...priceFields });
+export const listItem = z.object({
+  id, name: product, store,
+  quantity: z.int("Skriv ett antal mellan 1 och 99.").min(1, "Skriv ett antal mellan 1 och 99.").max(99, "Skriv ett antal mellan 1 och 99."),
+  prices: z.array(z.object({ store, ...priceFields, label: note, member: z.boolean(), confirmed: z.boolean() })).max(STORE_IDS.length),
+});
+export const moveItem = z.object({ id, store });
+export const checkItem = z.object({ id, checked: z.boolean() });
+export const finishStore = z.object({ store, date: z.iso.date("Välj ett datum."), amount: aboveZero });
