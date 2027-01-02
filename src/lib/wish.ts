@@ -1,6 +1,7 @@
 import { type Item, type MonthSummary, type SeriesRow, sortRows, toRows } from "./budget";
 import { type LoanHistory, nextMonth, termsFor } from "./loan";
 import { fromIndex, MAX_YEAR, type Period, toIndex } from "./period";
+import type { Raise } from "./raise";
 import { type Repeat, rollOut } from "./repeat";
 
 type At = Period & { seriesId: string };
@@ -20,9 +21,6 @@ export type WishChange =
   /** En hel post, eller allt när seriesId är null */
   | { type: "reset"; seriesId: string | null }
   | (At & { type: "add"; kind: Item["kind"]; name: string; category: string; dueDay: number | null; amount: number; repeat: Repeat | "ONCE"; untilYear: number });
-
-/** Nettolönen är en vanlig rad i den önskade budgeten, så att den går att ändra som allt annat. */
-export const netId = (userId: string) => `lon-${userId}`;
 
 /** Ändringarna som fortfarande gäller, per post. Allt före en återställning är borta. */
 export function activeChanges(changes: WishChange[]): Map<string, WishChange[]> {
@@ -47,35 +45,43 @@ export function addedMonths(c: Extract<WishChange, { type: "add" }>) {
   return [first, ...(c.repeat === "ONCE" ? [] : rollOut([first], c.repeat, { year: c.untilYear, month: 12 }))];
 }
 
-/** Beloppet en månad efter alla ändringar. undefined = inget belopp. hidden = bortom slutet, men beloppet under finns kvar. */
-function look(list: WishChange[], i: number, real: number | undefined, loan = false) {
+/** Hur mycket ett belopp har vuxit mellan två månader, 1 = inte alls. Så följer årets löneökning med även när man önskar en annan lön. */
+export type Grow = (from: number, to: number) => number;
+
+/** Beloppet en månad efter alla ändringar. undefined = inget belopp. hidden = bortom slutet, men beloppet under finns kvar. set = månaden då ändringen som gäller gjordes. */
+function look(list: WishChange[], i: number, real: number | undefined, { loan = false, grow }: { loan?: boolean; grow?: Grow } = {}) {
   let amount: number | null | undefined = real;
   let hidden = false;
+  let set: number | undefined;
   for (const c of list) {
     if (c.type === "keep") hidden = false;
     if (c.type === "keep" || c.type === "add" || c.type === "reset") continue;
     const from = toIndex(c);
     if (c.type === "end") hidden = i >= from;
-    else if (c.type === "resetMonth") { if (i === from) { amount = real; hidden = false; } }
+    else if (c.type === "resetMonth") { if (i === from) { amount = real; hidden = false; set = undefined; } }
     else if (c.forward ? i >= from : i === from) {
       hidden = false;
       // Framåt ändras bara månaderna där posten finns. En försäkring som betalas en gång om året ska inte bli månadsvis.
-      if (!c.forward || loan || (amount !== null && amount !== undefined) || (c.fillTo && i <= toIndex({ year: c.fillTo, month: 12 }))) amount = c.amount;
+      if (!c.forward || loan || (amount !== null && amount !== undefined) || (c.fillTo && i <= toIndex({ year: c.fillTo, month: 12 }))) {
+        const k = c.amount && grow ? grow(from, i) : 1;
+        amount = k === 1 ? c.amount : Math.round((c.amount! * k) / 100) * 100;
+        set = from;
+      }
     }
   }
-  return { amount, hidden };
+  return { amount, hidden, set };
 }
 
-export type WishRow = Period & { id: string; seriesId: string; amount: number; paid: boolean; loanId: string | null; interest: number | null; balance: number | null; extra: number };
+export type WishRow = Period & { id: string; seriesId: string; amount: number; paid: boolean; loanId: string | null; interest: number | null; balance: number | null; extra: number; raise?: Raise | null };
 
 /**
  * En posts alla månader med ändringarna inräknade. `rows` är de verkliga, i datumordning.
  * Ändras betalningen på ett lån räknas månaderna efter om, precis som i den verkliga budgeten.
  */
-export function wishRows<T extends WishRow>(rows: T[], list: WishChange[], loan: LoanHistory | null = null): T[] {
+export function wishRows<T extends WishRow>(rows: T[], list: WishChange[], loan: LoanHistory | null = null, grow?: Grow): T[] {
   if (!rows.length) return [];
   const at = new Map(rows.map((r) => [toIndex(r), r]));
-  const near = (i: number): T => at.get(i) ?? { ...(rows.findLast((r) => toIndex(r) < i) ?? rows[0]), ...fromIndex(i), id: `${rows[0].seriesId}:${i}`, paid: false };
+  const near = (i: number): T => at.get(i) ?? { ...(rows.findLast((r) => toIndex(r) < i) ?? rows[0]), ...fromIndex(i), id: `${rows[0].seriesId}:${i}`, paid: false, raise: null };
   const loanRows = loan ? rows.filter((r) => r.loanId && r.loanId === rows.at(-1)!.loanId) : [];
   const loanStart = loanRows.length ? toIndex(loanRows[0]) : Infinity;
 
@@ -87,8 +93,11 @@ export function wishRows<T extends WishRow>(rows: T[], list: WishChange[], loan:
   }
   const result: T[] = [];
   for (const i of [...months].filter((x) => x < loanStart).sort((a, b) => a - b)) {
-    const { amount, hidden } = look(list, i, at.get(i)?.amount);
-    if (!hidden && amount !== null && amount !== undefined) result.push({ ...near(i), amount });
+    const { amount, hidden, set } = look(list, i, at.get(i)?.amount, { grow });
+    if (hidden || amount === null || amount === undefined) continue;
+    const row = near(i);
+    // Det man själv har skrivit är ingen höjning, men den årliga höjningen fortsätter efteråt.
+    result.push({ ...row, amount, ...(set !== undefined && { raise: set < i && row.raise?.planned ? row.raise : null }) });
   }
   if (!loan || !loanRows.length) return result;
 
@@ -98,7 +107,7 @@ export function wishRows<T extends WishRow>(rows: T[], list: WishChange[], loan:
   let debt: number | null = null;
   for (let i = loanStart; i <= end && debt !== 0; i++) {
     const real = at.get(i);
-    const { amount, hidden } = look(list, i, undefined, true);
+    const { amount, hidden } = look(list, i, undefined, { loan: true });
     if (debt === null) {
       if (!real) break;
       if (amount === undefined) { if (!hidden) result.push(real); continue; }

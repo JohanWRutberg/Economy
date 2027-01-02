@@ -6,6 +6,7 @@ import { categoryColor, categoryName } from "@/lib/categories";
 import { cn } from "@/lib/cn";
 import { formatKr, formatNumber } from "@/lib/money";
 import { clampDay, label, MONTHS, type Period } from "@/lib/period";
+import { isNet, raiseText } from "@/lib/raise";
 import { yearsAhead } from "@/lib/repeat";
 import { type Sort, sortItems } from "@/lib/sort";
 import type { WishState } from "@/server/budget";
@@ -69,7 +70,7 @@ function WishForm({ row, period, scope: initial, state, onDone }: WishTarget & {
           { done: what === "gone" ? gone : "Ändringen är sparad i din önskade budget.", onOk: onDone, onError: (r) => setError(r.fields?.amount ?? r.error) });
       }}>
         <Segmented legend="Vad ska hända?" value={what} onChange={setWhat} options={[{ value: "amount", label: "Nytt belopp" }, { value: "gone", label: "Försvinner" }]} />
-        {what === "amount" && <TextField label="Belopp" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} error={error} hint={loan ? "Lånet räknas om efter det du betalar." : row.cells.some((c) => c?.shared) ? "Hela summan, innan ni delar den." : undefined} />}
+        {what === "amount" && <TextField label="Belopp" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} error={error} hint={loan ? "Lånet räknas om efter det du betalar." : row.cells.some((c) => c?.shared) ? "Hela summan, innan ni delar den." : isNet(row) && scope === "forward" ? "Löneökningen varje år räknas på det här beloppet." : undefined} />}
         <Segmented legend="Gäller" value={scope} onChange={setScope} options={[{ value: "forward", label: "Från och med" }, { value: "one", label: "Bara i" }]} />
         <div className="grid grid-cols-2 gap-4">
           <SelectField label="Månad" value={at.month} onChange={(e) => setAt({ ...at, month: Number(e.target.value) })}>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</SelectField>
@@ -112,6 +113,7 @@ export function WishList({ rows, period, state, readOnly }: { rows: SeriesRow[];
                   {x.kind === "EXPENSE" && <><span className="size-2 shrink-0 rounded-full" style={{ background: categoryColor(x.category) }} /><span className="truncate">{categoryName(x.category)}</span></>}
                   {x.dueDay && <span className="shrink-0">{x.kind === "EXPENSE" && "· "}{clampDay(x, x.dueDay)}/{x.month}</span>}
                 </span>
+                {now?.raise && <span className="block text-sm text-muted">{raiseText(now.raise)}</span>}
                 {x.shared && <span className="block text-sm text-muted">{x.shared.mine ? `Delas med ${x.shared.partner}` : `Delas av ${x.shared.partner}, som är den som kan ändra`}</span>}
               </span>
               <span className="text-right">

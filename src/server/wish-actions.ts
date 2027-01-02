@@ -2,9 +2,10 @@
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { toIndex } from "@/lib/period";
+import { netId } from "@/lib/raise";
 import { yearsAhead } from "@/lib/repeat";
 import * as s from "@/lib/schemas";
-import { netId, type WishChange, wishRows } from "@/lib/wish";
+import { type WishChange, wishRows } from "@/lib/wish";
 import { run, UserError } from "./action";
 import { loadSeries, loadWish } from "./budget";
 

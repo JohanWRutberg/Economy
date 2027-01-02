@@ -91,9 +91,9 @@ test("lön bara en månad, och kopiering från förra månaden", async ({ browse
   await salary(1, "40000", false);
   await salary(2, "52000", true);
   await page.goto("/budget?ar=2027&manad=2");
-  await expect(page.getByText("52 000 kr")).toBeVisible();
+  await expect(page.getByText("52 000 kr", { exact: true })).toBeVisible();
   await page.goto("/budget?ar=2027&manad=3");
-  await expect(page.getByText("40 000 kr")).toBeVisible();
+  await expect(page.getByText("40 000 kr", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Lägg till utgift" }).click();
   await page.getByLabel("Namn").fill("Spotify");

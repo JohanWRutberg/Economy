@@ -58,6 +58,26 @@ describe("önskad budget", () => {
   });
 });
 
+describe("lön i önskad budget", () => {
+  const raise = { rate: 200, from: 1, to: 2, planned: true };
+  const jul = jan + 6;
+  const pay = year.map((r) => ({ ...r, amount: toIndex(r) < jul ? 3_000_000 : 3_060_000, raise: toIndex(r) === jul ? raise : null }));
+  const grow = (from: number, to: number) => (from < jul && to >= jul ? 1.02 : 1);
+  const wish = (...list: WishChange[]) => wishRows(pay, list, null, grow);
+
+  it("fortsätter höjas efter ett önskat belopp", () => {
+    const rows = wish(set(3, 4_000_000, true));
+    expect(rows.map((r) => r.amount / 100)).toEqual([30_000, 30_000, 40_000, 40_000, 40_000, 40_000, 40_800, 40_800, 40_800, 40_800, 40_800, 40_800]);
+    expect(rows.filter((r) => r.raise).map((r) => r.month)).toEqual([7]);
+  });
+
+  it("höjer inte det man själv har skrivit i höjningsmånaden", () => {
+    expect(wish(set(7, 4_000_000, true)).slice(5, 8).map((r) => [r.amount, Boolean(r.raise)])).toEqual([[3_000_000, false], [4_000_000, false], [4_000_000, false]]);
+    expect(wish(set(8, 4_000_000)).filter((r) => r.raise).map((r) => r.month)).toEqual([7]);
+    expect(wish(set(7, 4_000_000), { ...at(7), type: "resetMonth" })).toEqual(pay);
+  });
+});
+
 describe("lån i önskad budget", () => {
   const terms = { plan: "ANNUITY" as const, rate: 600, fee: 0, monthly: 100_000 };
   const loan: LoanHistory = { ...terms, changes: [] };

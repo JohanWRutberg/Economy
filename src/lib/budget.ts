@@ -1,5 +1,6 @@
-import { EXPENSE_CATEGORIES } from "./categories";
-import { type Period, toIndex } from "./period";
+import { EXPENSE_CATEGORIES, INCOME_CATEGORY } from "./categories";
+import { type Period, shift, toIndex } from "./period";
+import { isNet, netId, type Raise } from "./raise";
 import type { Split } from "./split";
 import { calculateNet, type NetSalary } from "./tax";
 
@@ -17,6 +18,8 @@ export type Item = {
   loanId: string | null;
   interest: number | null;
   balance: number | null;
+  /** Bara för nettolönen, månaden då lönen ändras */
+  raise?: Raise | null;
   /** Vems posten är, när flera budgetar visas ihop */
   who?: string;
   /** Gemensam utgift. Då är amount den egna delen och full hela summan. */
@@ -36,6 +39,7 @@ export type SalaryRow = Period & {
 export type MonthSummary = Period & {
   salary: NetSalary | null;
   salaryRow: SalaryRow | null;
+  raise: Raise | null;
   incomes: Item[];
   expenses: Item[];
   /** Bruttolön och skatt */
@@ -62,6 +66,13 @@ export function salaryFor(rows: SalaryRow[], p: Period): SalaryRow | null {
   return current && { ...current, gross: Math.round(current.gross * (1 + current.raise / 10_000) ** raisesUntil(current, p)) };
 }
 
+export function raiseAt(rows: SalaryRow[], p: Period): Raise | null {
+  const now = salaryFor(rows, p), before = salaryFor(rows, shift(p, -1));
+  if (!now?.gross || !before?.gross || now.gross === before.gross) return null;
+  const planned = toIndex(now) === toIndex(before);
+  return { from: before.gross, to: now.gross, planned, rate: planned ? now.raise : Math.round((now.gross / before.gross - 1) * 10_000) };
+}
+
 export function summarize(p: Period, salaries: SalaryRow[], items: Item[]): MonthSummary {
   const mine = items.filter((i) => i.year === p.year && i.month === p.month);
   const incomes = mine.filter((i) => i.kind === "INCOME");
@@ -74,7 +85,7 @@ export function summarize(p: Period, salaries: SalaryRow[], items: Item[]): Mont
   const byCategory = Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.id, 0])) as Record<string, number>;
   for (const e of expenses) byCategory[e.category in byCategory ? e.category : "ovrigt"] += e.amount;
   return {
-    ...p, salary, salaryRow, incomes, expenses, gross: (salary?.gross ?? 0) * 100, tax: (salary?.tax ?? 0) * 100, net, extra, spent, byCategory,
+    ...p, salary, salaryRow, raise: raiseAt(salaries, p), incomes, expenses, gross: (salary?.gross ?? 0) * 100, tax: (salary?.tax ?? 0) * 100, net, extra, spent, byCategory,
     income: net + extra,
     paid: sum(expenses.filter((e) => e.paid)),
     left: net + extra - spent,
@@ -103,15 +114,15 @@ export function mergeYears(people: { who: string; months: MonthSummary[] }[]): M
     };
     const totals = Object.fromEntries(TOTALS.map((k) => [k, parts.reduce((n, m) => n + m[k], 0)])) as Record<(typeof TOTALS)[number], number>;
     const byCategory = Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.id, parts.reduce((n, m) => n + m.byCategory[c.id], 0)]));
-    return { year, month, salary: null, salaryRow: null, incomes: owned("incomes"), expenses: owned("expenses"), ...totals, byCategory };
+    return { year, month, salary: null, salaryRow: null, raise: null, incomes: owned("incomes"), expenses: owned("expenses"), ...totals, byCategory };
   });
 }
 
-export type SeriesRow = { who?: string; seriesId: string; kind: Item["kind"]; name: string; category: string; loan: boolean; /** Inlagd av någon annan */ foreign: boolean; cells: (Item | null)[]; total: number; /** Bara i den önskade budgeten: cellerna i den verkliga */ real?: (Item | null)[] };
+export type SeriesRow = { who?: string; seriesId: string; kind: Item["kind"]; name: string; category: string; loan: boolean; /** Går inte att ändra i tabellen: inlagd av någon annan, eller lönen i den verkliga budgeten */ foreign: boolean; cells: (Item | null)[]; total: number; /** Bara i den önskade budgeten: cellerna i den verkliga */ real?: (Item | null)[] };
 
 /** Nettolönen först, sedan efter kategori och namn. */
 export function sortRows(rows: SeriesRow[]) {
-  const order = (r: SeriesRow) => (r.seriesId.startsWith("lon-") ? -2 : EXPENSE_CATEGORIES.findIndex((c) => c.id === r.category));
+  const order = (r: SeriesRow) => (isNet(r) ? -2 : EXPENSE_CATEGORIES.findIndex((c) => c.id === r.category));
   return rows.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name, "sv"));
 }
 
@@ -129,4 +140,20 @@ export function toRows(months: MonthSummary[], kind: Item["kind"]): SeriesRow[] 
       rows.set(item.seriesId, row);
     }
   return sortRows([...rows.values()]);
+}
+
+/** Nettolönen som en rad per person. I den önskade budgeten ligger den redan bland posterna. */
+export function salaryRows(people: { id: string; who: string; months: MonthSummary[] }[]): SeriesRow[] {
+  return people.flatMap(({ id, who, months }) => toRows(months.map((m) => ({
+    ...m,
+    incomes: m.net > 0 ? [{ id: `${netId(id)}:${toIndex(m)}`, seriesId: netId(id), year: m.year, month: m.month, amount: m.net, raise: m.raise, kind: "INCOME" as const, name: "Nettolön", category: INCOME_CATEGORY, dueDay: null, paid: false, loanId: null, interest: null, balance: null, who: people.length > 1 ? who : undefined }] : [],
+  })), "INCOME").map((r) => ({ ...r, foreign: true })));
+}
+
+/** Årets summor med lönen för sig, och hur många månader som är ifyllda. */
+export function yearTotals(months: MonthSummary[]) {
+  const add = (f: (m: MonthSummary) => number) => months.reduce((n, m) => n + f(m), 0);
+  const income = add((m) => m.income), spent = add((m) => m.spent);
+  const salary = add((m) => m.net + sum(m.incomes.filter(isNet)));
+  return { salary, other: income - salary, income, spent, left: income - spent, monthsIn: months.filter((m) => m.income).length, monthsOut: months.filter((m) => m.spent).length };
 }

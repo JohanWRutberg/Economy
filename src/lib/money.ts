@@ -17,4 +17,10 @@ export function parseKr(text: string): number | null {
 }
 
 /** 595 → "5,95 %" */
-export const formatRate = (rate: number) => `${(rate / 100).toLocaleString("sv-SE", { maximumFractionDigits: 2 })} %`;
+export const formatRate = (rate: number) => `${(rate / 100).toLocaleString("sv-SE", { maximumFractionDigits: 2 }).replace("-", "−")} %`;
+/** 200 → "+2 %" */
+export const signedRate = (rate: number) => `${rate > 0 ? "+" : ""}${formatRate(rate)}`;
+/** 120000 → "+1 200", avrundat till hela kronor */
+export const signedWhole = (ore: number) => `${Math.round(ore / 100) > 0 ? "+" : ""}${formatWhole(ore)}`;
+/** Ändringen i procent med en decimal. Tomt när det inte finns något att jämföra med. */
+export const percentChange = (now: number, was: number) => (was > 0 ? signedRate(Math.round((now / was - 1) * 1000) * 10) : "");

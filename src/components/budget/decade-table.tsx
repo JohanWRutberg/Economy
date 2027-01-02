@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { MonthSummary } from "@/lib/budget";
 import { cn } from "@/lib/cn";
-import { formatWhole as kr } from "@/lib/money";
+import { formatWhole as kr, percentChange } from "@/lib/money";
 import { periodHref } from "@/lib/period";
 
 /** Ett år per rad, så att man ser vart ekonomin är på väg. real: den verkliga budgeten att jämföra en önskad med. */
@@ -16,12 +16,14 @@ export function DecadeTable({ years, real, current, extra }: { years: MonthSumma
           {years.map((months, i) => {
             const { year } = months[0];
             const sum = (f: (m: MonthSummary) => number) => months.reduce((n, m) => n + f(m), 0);
+            // Ändringen mot året innan, så att löneökningen går att ställa mot utgifterna.
+            const change = (f: (m: MonthSummary) => number) => i > 0 && <span className="block text-xs normal-nums text-muted">{percentChange(sum(f), years[i - 1].reduce((n, m) => n + f(m), 0))}</span>;
             const left = sum((m) => m.left);
             const diff = real ? left - real[i].reduce((n, m) => n + m.left, 0) : 0;
             return (
               <tr key={year} className={cn(year === current && "bg-brand/8")}>
                 <th scope="row" className="font-semibold"><Link href={periodHref("/budget", { year, month: 1 }, { ...extra, vy: "ar" })} aria-current={year === current ? "page" : undefined} className="inline-flex min-h-11 items-center text-brand underline underline-offset-4">{year}</Link></th>
-                <td className={num}>{kr(sum((m) => m.income))}</td><td className={num}>{kr(sum((m) => m.spent))}</td><td className={cn(num, real && "hidden sm:table-cell")}>{kr(sum((m) => m.byCategory.lan))}</td>
+                <td className={num}>{kr(sum((m) => m.income))}{change((m) => m.income)}</td><td className={num}>{kr(sum((m) => m.spent))}{change((m) => m.spent)}</td><td className={cn(num, real && "hidden sm:table-cell")}>{kr(sum((m) => m.byCategory.lan))}</td>
                 <td className={cn(num, "font-semibold", left < 0 ? "text-neg" : "text-pos")}>{kr(left)}</td>{real && <td className={cn(num, diff < 0 ? "text-neg" : diff > 0 && "text-pos")}>{diff > 0 && "+"}{kr(diff)}</td>}<td className={cn(num, "hidden sm:table-cell", left < 0 && "text-neg")}>{kr(left / 12)}</td>
               </tr>
             );

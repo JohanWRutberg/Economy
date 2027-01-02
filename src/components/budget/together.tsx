@@ -1,6 +1,7 @@
 import type { MonthSummary } from "@/lib/budget";
 import { cn } from "@/lib/cn";
 import { formatKr, formatNumber, formatRounded } from "@/lib/money";
+import { raiseText } from "@/lib/raise";
 import { owedTo } from "@/lib/split";
 import { ItemList } from "./items";
 import { BudgetNote } from "./note";
@@ -44,7 +45,7 @@ export function TogetherMonth({ month: m, people, real }: { month: MonthSummary;
         <section aria-labelledby="in" className="card min-w-0">
           <div className="flex items-baseline justify-between gap-3"><h2 id="in" className="text-2xl">Inkomster</h2><p className="num text-lg font-semibold">{formatKr(m.income)}</p></div>
           {salaries.length > 1 && <p className="mt-1 text-muted">Bruttolön ihop: <span className="num font-semibold text-ink">{formatKr(m.gross)}</span></p>}
-          {salaries.length > 0 && <ul className="mt-4 divide-y">{salaries.map((p) => <li key={p.who} className="flex min-h-14 items-center gap-3 py-2"><span className="min-w-0 flex-1"><span className="block font-medium">Nettolön</span><span className="text-sm text-muted">{p.who} · <span className="num">{formatKr(p.month.gross)} brutto</span></span></span><span className="num font-semibold">{formatKr(p.month.net)}</span></li>)}</ul>}
+          {salaries.length > 0 && <ul className="mt-4 divide-y">{salaries.map((p) => <li key={p.who} className="flex min-h-14 items-center gap-3 py-2"><span className="min-w-0 flex-1"><span className="block font-medium">Nettolön</span><span className="text-sm text-muted">{p.who} · <span className="num">{formatKr(p.month.gross)} brutto</span></span>{p.month.raise && <span className="block text-sm text-muted">{raiseText(p.month.raise)}</span>}</span><span className="num font-semibold">{formatKr(p.month.net)}</span></li>)}</ul>}
           {m.incomes.length > 0 && <div className={salaries.length ? "border-t" : "mt-4"}><ItemList items={m.incomes} readOnly /></div>}
           {!m.income && <p className="mt-4 text-muted">Inga inkomster den här månaden.</p>}
         </section>

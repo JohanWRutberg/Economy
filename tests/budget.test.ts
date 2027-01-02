@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { type Item, mergeYears, type SalaryRow, salaryFor, summarize, summarizeYear, toRows } from "@/lib/budget";
-import { formatKr, parseKr } from "@/lib/money";
+import { type Item, mergeYears, raiseAt, salaryRows, type SalaryRow, salaryFor, summarize, summarizeYear, toRows, yearTotals } from "@/lib/budget";
+import { formatKr, parseKr, percentChange, signedWhole } from "@/lib/money";
 import { shortNames } from "@/lib/names";
+import { raiseText } from "@/lib/raise";
 import { daysIn, payDate, periodFrom, shift, today, weekNumber } from "@/lib/period";
 
 const item = (o: Partial<Item>): Item => ({ id: "x", kind: "EXPENSE", seriesId: "s", year: 2027, month: 1, name: "Hyra", amount: 861_400, category: "boende", dueDay: null, paid: false, loanId: null, interest: null, balance: null, ...o });
@@ -32,6 +33,35 @@ describe("månad", () => {
     // En ny lön tar över, och höjningen räknas från den.
     const changed = [...rows, salary({ year: 2029, month: 6, gross: 50_000, raise: 100 })];
     expect([at(changed, 2029, 5), at(changed, 2029, 6), at(changed, 2030, 1)]).toEqual([41_616, 50_000, 50_500]);
+  });
+
+  it("säger till den månad lönen ändras, med skillnad på årlig höjning och ny lön", () => {
+    const rows = [salary({ raise: 200, raiseMonth: 7 }), salary({ year: 2028, month: 3, gross: 42_840, raise: 200, raiseMonth: 7 })];
+    const at = (year: number, month: number) => raiseAt(rows, { year, month });
+    expect(at(2027, 7)).toEqual({ rate: 200, from: 40_000, to: 40_800, planned: true });
+    expect(at(2028, 3)).toEqual({ rate: 500, from: 40_800, to: 42_840, planned: false });
+    expect(at(2028, 7)).toMatchObject({ from: 42_840, planned: true });
+    // Den första lönen är ingen höjning, och inte månaderna emellan.
+    expect([at(2027, 1), at(2027, 6), at(2027, 8), at(2028, 1)]).toEqual([null, null, null, null]);
+    expect([raiseText(at(2027, 7)!, "i juli"), raiseText(at(2028, 3)!, "i mars")].map((t) => t.replace(/\s/g, " "))).toEqual(["Höjs med 2 % i juli", "Ändrad lön i mars, +5 %"]);
+  });
+
+  it("visar lönen per person, med var sin höjningsmånad", () => {
+    const people = [{ id: "a", who: "Anna", months: summarizeYear(2027, [salary({ raise: 200, raiseMonth: 7 })], []) }, { id: "b", who: "Bo", months: summarizeYear(2027, [salary({ raise: 300, raiseMonth: 4 })], []) }];
+    const rows = salaryRows(people);
+    expect(rows.map((r) => [r.who, r.cells.findIndex((c) => c?.raise) + 1])).toEqual([["Anna", 7], ["Bo", 4]]);
+    expect(rows[0].total + rows[1].total).toBe(mergeYears(people).reduce((n, m) => n + m.net, 0));
+    expect(salaryRows(people.slice(0, 1))[0].who).toBeUndefined();
+    expect(salaryRows([{ ...people[0], months: summarizeYear(2026, [salary({})], []) }])).toEqual([]);
+  });
+
+  it("räknar ihop året likadant med lönen som post och som lön", () => {
+    const months = summarizeYear(2027, [salary({ month: 3 })], [item({}), item({ kind: "INCOME", seriesId: "b", category: "inkomst", amount: 125_000 })]);
+    const t = yearTotals(months);
+    expect(t).toMatchObject({ other: 125_000, spent: 861_400, monthsIn: 11, monthsOut: 1 });
+    expect(t.salary + t.other - t.spent).toBe(t.left);
+    const asItems = summarizeYear(2027, [], [...months.flatMap((m) => m.incomes), ...months.flatMap((m) => m.expenses), ...salaryRows([{ id: "a", who: "A", months }])[0].cells.flatMap((c) => c ?? [])]);
+    expect(yearTotals(asItems)).toEqual(t);
   });
 
   it("samlar en serie på en rad i årsvyn", () => {
@@ -72,6 +102,12 @@ describe("två budgetar ihop", () => {
 });
 
 describe("belopp och datum", () => {
+  it("skriver ändringar med tecken", () => {
+    const clean = (t: string) => t.replace(/\s/g, " ");
+    expect([signedWhole(120_000), signedWhole(-120_000), signedWhole(30), signedWhole(-30)].map(clean)).toEqual(["+1 200", "−1 200", "0", "0"]);
+    expect([percentChange(1020, 1000), percentChange(900, 1000), percentChange(1000, 1000), percentChange(5, 0)].map(clean)).toEqual(["+2 %", "−10 %", "0 %", ""]);
+  });
+
   it("tolkar svenska belopp", () => {
     expect(parseKr("1 235,50 kr")).toBe(123_550);
     expect(parseKr("8 614")).toBe(861_400);

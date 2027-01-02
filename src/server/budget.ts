@@ -6,13 +6,14 @@ import { INCOME_CATEGORY } from "@/lib/categories";
 import { db } from "@/lib/db";
 import { shortNames } from "@/lib/names";
 import { type Period, toIndex } from "@/lib/period";
+import { netId, type Raise } from "@/lib/raise";
 import { ownerPart } from "@/lib/split";
-import { activeChanges, addedMonths, endOf, netId, type WishChange, wishRows } from "@/lib/wish";
+import { activeChanges, addedMonths, endOf, type Grow, type WishChange, wishRows } from "@/lib/wish";
 import { type BudgetView, getHousehold } from "./friends";
 
 const salariesUntil = (userId: string, year: number) => db.salary.findMany({ where: { userId, year: { lte: year } }, omit: { id: true, userId: true } });
 const itemsWhere = { omit: { createdAt: true }, orderBy: { createdAt: "asc" } } as const;
-type Row = Omit<BudgetItem, "createdAt">;
+type Row = Omit<BudgetItem, "createdAt"> & { raise?: Raise | null };
 
 /** Ändringarna i någons önskade budget, per post. */
 export const loadWish = async (userId: string) =>
@@ -63,9 +64,13 @@ async function ownYear(userId: string, year: number, ids: Wished, kind?: "INCOME
   if (ids === undefined) return { salaries, rows: real as Row[] };
   const rows = await withWishes(real, [userId], ids, (r) => r.year === year && (!kind || r.kind === kind));
   const seriesId = netId(userId);
-  const net: Row[] = summarizeYear(year, salaries, []).filter((m) => m.net > 0).map((m) => ({ ...blank(userId, seriesId), id: `${seriesId}:${toIndex(m)}`, year, month: m.month, amount: m.net, kind: "INCOME", name: "Nettolön", category: INCOME_CATEGORY, dueDay: null }));
   const list = applies(ids, userId) ? (await wished(userId)).wish.get(seriesId) ?? [] : [];
-  return { salaries: [], rows: [...wishRows(net, list).filter((r) => r.year === year), ...rows] };
+  // En önskad lön höjs varje år precis som den verkliga, så höjningarna räknas från året då den börjar gälla.
+  const first = Math.min(year, ...list.flatMap((c) => (c.type === "set" ? c.year : [])));
+  const months = Array.from({ length: year - first + 1 }, (_, i) => summarizeYear(first + i, salaries, [])).flat();
+  const grow: Grow = (from, to) => months.reduce((k, m, i) => (toIndex(m) > from && toIndex(m) <= to && m.raise?.planned && months[i - 1]?.net ? (k * m.net) / months[i - 1].net : k), 1);
+  const net: Row[] = months.filter((m) => m.net > 0).map((m) => ({ ...blank(userId, seriesId), id: `${seriesId}:${toIndex(m)}`, raise: m.raise, year: m.year, month: m.month, amount: m.net, kind: "INCOME", name: "Nettolön", category: INCOME_CATEGORY, dueDay: null }));
+  return { salaries: [], rows: [...wishRows(net, list, null, grow).filter((r) => r.year === year), ...rows] };
 }
 
 /** Inkomsterna månad för månad. Inkomster delas aldrig, så de går att räkna ut var för sig. */
